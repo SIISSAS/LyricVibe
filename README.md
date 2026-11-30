@@ -82,7 +82,11 @@ Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
 The first two buttons of the toolbar run the night:
 
 - **🎤 KARAOKE** — someone is singing: the TV shows the animated lyrics and the voice is reduced to the level set in VOICE.
-- **♪ MUSIC** — breaks or the next singer getting ready: the original song (voice reducer off), no lyrics, and the bar's logo on the TV built from animated particles, with the song name underneath. Load the logo with **LOGO** in the TV group (a PNG with transparent background works best); until then a text logo is shown.
+- **♪ MUSIC** — breaks or the next singer getting ready: the original song (voice reducer off), no lyrics, and the Korotey logo on the TV: it assembles from particles, the crisp logo fades in, holds and bursts into the next one. The circular logo is the main one and rotates through color palettes (only colors change, never shapes or fonts), with the neon and cable versions in between. **LOGO** (TV group) loads a different image; **↺** goes back to the Korotey logos.
+
+### Control panel
+
+The toolbar is a floating panel: drag it by **⠿**, minimize it with **▾** (only KARAOKE / MUSIC stay), and it never darkens the page, so YouTube Music stays fully usable to pick songs. Lyrics are shown only on the TV unless **👁 LYRICS HERE** is turned on.
 
 ### Voice reducer (YouTube Music / YouTube)
 

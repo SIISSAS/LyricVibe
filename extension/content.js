@@ -207,7 +207,15 @@
   logoBtn.textContent = 'LOGO';
   logoBtn.title = 'Load the bar logo (PNG with transparent background works best) for MUSIC mode';
   logoBtn.addEventListener('click', () => logoInput.click());
-  remoteControls.append(logoBtn, logoInput);
+  const logoResetBtn = document.createElement('button');
+  logoResetBtn.className = 'lvx-remote-btn';
+  logoResetBtn.textContent = '↺';
+  logoResetBtn.title = 'Back to the built-in Korotey logos (rotating)';
+  logoResetBtn.addEventListener('click', () => {
+    try { chrome.storage.local.remove('lvxBarLogo'); } catch (_) {}
+    setHud('MUSIC mode: built-in Korotey logos');
+  });
+  remoteControls.append(logoBtn, logoResetBtn, logoInput);
 
   function saveBarLogo(file) {
     const reader = new FileReader();
@@ -247,8 +255,18 @@
   localControls.append(
     makeLocalBtn('A−', 'Smaller text (-)', () => setFontScale(state.fontScale - 0.1)),
     makeLocalBtn('A+', 'Bigger text (+)', () => setFontScale(state.fontScale + 0.1)),
-    makeLocalBtn('◐', 'See-through mode (B)', () => toggleLiteMode())
+    makeLocalBtn('SEE-THRU', 'See-through mode (B)', () => toggleLiteMode())
   );
+  const lyricsHereBtn = makeLocalBtn('👁 LYRICS HERE', 'Also show the lyrics over this page (darkens it). Off = page stays clear', () => setLyricsHere(!state.lyricsHere));
+  localControls.prepend(lyricsHereBtn);
+
+  function setLyricsHere(on, persist = true) {
+    state.lyricsHere = Boolean(on);
+    root.classList.toggle('lvx-panel-only', !state.lyricsHere);
+    lyricsHereBtn.classList.toggle('lvx-on', state.lyricsHere);
+    if (persist) { try { chrome.storage.local.set({ lvxLyricsHere: state.lyricsHere }); } catch (_) {} }
+    state.currentIndex = -999;
+  }
 
   /* Vocal reducer (YouTube / YouTube Music): % of the lead voice removed,
      processed in this tab; audio keeps coming out of this computer. */
@@ -337,7 +355,24 @@
   modeSwitch.append(karaokeBtn, musicBtn);
   karaokeBtn.classList.add('lvx-mode-active');
 
-  hud.append(modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
+  /* Floating control panel: drag it anywhere, minimize it, and it never
+     darkens the page (in-tab lyrics are off unless LYRICS HERE is on). */
+  const dragHandle = document.createElement('span');
+  dragHandle.className = 'lvx-drag';
+  dragHandle.textContent = '⠿';
+  dragHandle.title = 'Drag to move the panel';
+  const minButton = document.createElement('button');
+  minButton.className = 'lvx-min-btn';
+  minButton.textContent = '▾';
+  minButton.title = 'Minimize / expand the panel';
+  minButton.addEventListener('click', () => {
+    const min = !dock.classList.contains('lvx-dock-min');
+    dock.classList.toggle('lvx-dock-min', min);
+    minButton.textContent = min ? '▸' : '▾';
+    try { chrome.storage.local.set({ lvxDockMin: min }); } catch (_) {}
+  });
+
+  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -407,8 +442,46 @@
   ].join('\n');
   shortcutsPanel.querySelector('.lvx-shortcuts-close').addEventListener('click', () => toggleShortcutsPanel(false));
 
-  root.append(stage, preview, progress, hud, upNext, shortcutsPanel);
+  const dock = document.createElement('div');
+  dock.className = 'lvx-dock';
+  dock.append(upNext, hud);
+  if (!REMOTE) root.classList.add('lvx-panel-only');
+  root.append(stage, preview, progress, dock, shortcutsPanel);
   document.documentElement.appendChild(root);
+
+  /* Dragging the panel */
+  (() => {
+    let drag = null;
+    const place = (x, y) => {
+      const r = dock.getBoundingClientRect();
+      x = clamp(x, 0, Math.max(0, window.innerWidth - r.width));
+      y = clamp(y, 0, Math.max(0, window.innerHeight - r.height));
+      dock.style.left = `${x}px`;
+      dock.style.top = `${y}px`;
+      dock.style.bottom = 'auto';
+      return { x, y };
+    };
+    dragHandle.addEventListener('pointerdown', (e) => {
+      const r = dock.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      dragHandle.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    dragHandle.addEventListener('pointermove', (e) => { if (drag) place(e.clientX - drag.dx, e.clientY - drag.dy); });
+    dragHandle.addEventListener('pointerup', (e) => {
+      if (!drag) return;
+      const pos = place(e.clientX - drag.dx, e.clientY - drag.dy);
+      drag = null;
+      try { chrome.storage.local.set({ lvxDockPos: pos }); } catch (_) {}
+    });
+    try {
+      chrome.storage.local.get(['lvxDockPos', 'lvxDockMin', 'lvxLyricsHere'], (r) => {
+        if (r && r.lvxDockPos && Number.isFinite(r.lvxDockPos.x)) requestAnimationFrame(() => place(r.lvxDockPos.x, r.lvxDockPos.y));
+        if (r && r.lvxDockMin) minButton.click();
+        if (r && r.lvxLyricsHere && !REMOTE) setLyricsHere(true, false);
+      });
+    } catch (_) {}
+  })();
 
   window.__lyricVibeOverlay = {
     // Health check: returns false once this script's extension context dies
@@ -2809,7 +2882,7 @@
 
   function show() {
     if (!root.isConnected) {
-      root.append(stage, preview, progress, hud, upNext, shortcutsPanel);
+      root.append(stage, preview, progress, dock, shortcutsPanel);
       document.documentElement.appendChild(root);
     }
   }
@@ -2827,9 +2900,7 @@
     hudText.textContent = text;
     clearTimeout(state.hudTimer);
     if (!sticky) {
-      state.hudTimer = setTimeout(() => {
-        if (!root.classList.contains('lvx-windowed')) hud.classList.add('lvx-dim');
-      }, 3400);
+      // The panel is the operator's console: it never fades out.
     }
   }
 
