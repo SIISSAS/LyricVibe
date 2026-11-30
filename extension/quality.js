@@ -90,7 +90,8 @@
       worse('warn');
       reasons.push('Very few lyric lines');
     }
-    if (lyrics.provider && lyrics.provider !== 'LRCLIB') {
+    // YouTube Music timed lyrics belong to the exact video playing, so they are trusted too
+    if (lyrics.provider && lyrics.provider !== 'LRCLIB' && lyrics.provider !== 'youtube-music') {
       worse('warn');
       reasons.push(`Lyrics from ${lyrics.provider}`);
     }

@@ -107,7 +107,7 @@ Each track gets a badge in the laptop toolbar (the TV window never shows badges 
 | ▲ **NO TIMING** | Lyrics without timestamps (for example YouTube Music's own lyrics): they scroll at an estimated pace |
 | ✕ **NOT SINGABLE** | No lyrics, instrumental, or a different version of the song |
 
-On YouTube Music, when LRCLIB and lyrics.ovh have nothing, LyricVibe uses the lyrics from YouTube Music's own **Lyrics** tab (it opens the tab for a moment to load them and goes back to the tab you had). The song length is read from the player bar, so a stray media element on the page can no longer make a song look like a different version.
+On YouTube Music, when LRCLIB has no synced lyrics, LyricVibe asks YouTube Music for its own **timed lyrics** (the ones it highlights while a song plays, licensed from LyricFind / Musixmatch, with good coverage in Spanish). This uses YouTube Music's internal API, which is undocumented: if Google changes it, LyricVibe simply skips this step. If there are no timed lyrics either, it uses the lyrics from YouTube Music's own **Lyrics** tab (it opens the tab for a moment to load them and goes back to the tab you had). The song length is read from the player bar, so a stray media element on the page can no longer make a song look like a different version.
 
 Press `K` (or click the badge) to mark a track **VERIFIED** or **MARKED BROKEN** after trying it; the mark is remembered and shows next time the track plays.
 

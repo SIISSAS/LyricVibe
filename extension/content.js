@@ -559,6 +559,78 @@
      ══════════════════════════════════════ */
   if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return; // extension context invalidated
 
+  /* ── YouTube Music timed lyrics ──
+     The same synced lyrics YouTube Music highlights while a song plays
+     (licensed from LyricFind / Musixmatch, good coverage in Spanish).
+     Read through its internal API, the way ytmusicapi does: /next gives the
+     lyrics browseId, /browse with the Android Music client returns
+     timedLyricsData. Undocumented: if it changes this returns '' and the
+     plugin falls back to untimed lyrics. */
+  const ytmTimedCache = new Map();
+  function ytmVideoId() {
+    try { return new URL(location.href).searchParams.get('v') || ''; } catch (_) { return ''; }
+  }
+  function findKey(obj, key, depth = 0) {
+    if (!obj || typeof obj !== 'object' || depth > 40) return undefined;
+    if (Object.prototype.hasOwnProperty.call(obj, key)) return obj[key];
+    for (const v of Object.values(obj)) {
+      const r = findKey(v, key, depth + 1);
+      if (r !== undefined) return r;
+    }
+    return undefined;
+  }
+  function msToLrc(ms) {
+    const m = Math.floor(ms / 60000), sec = (ms % 60000) / 1000;
+    return `[${String(m).padStart(2, '0')}:${sec.toFixed(2).padStart(5, '0')}]`;
+  }
+  async function ytmApi(endpoint, body) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 6000);
+    try {
+      const res = await fetch(`https://music.youtube.com/youtubei/v1/${endpoint}?prettyPrint=false`, {
+        method: 'POST', credentials: 'omit', signal: ctrl.signal,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body)
+      });
+      return res.ok ? await res.json() : null;
+    } finally { clearTimeout(timer); }
+  }
+  async function readYouTubeMusicTimedLyrics() {
+    if (!location.hostname.includes('music.youtube.com')) return '';
+    const videoId = ytmVideoId();
+    if (!videoId) return '';
+    if (ytmTimedCache.has(videoId)) return ytmTimedCache.get(videoId);
+    let lrc = '';
+    try {
+      const next = await ytmApi('next', { videoId, context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241106.01.00', hl: 'es' } } });
+      const match = next && JSON.stringify(next).match(/"(MPLYt[A-Za-z0-9_-]+)"/);
+      if (match) {
+        const browse = await ytmApi('browse', { browseId: match[1], context: { client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.21.50', hl: 'es' } } });
+        const timed = findKey(browse, 'timedLyricsData');
+        if (Array.isArray(timed) && timed.length > 2) {
+          lrc = timed.map((l) => {
+            const start = Number(l && l.cueRange && l.cueRange.startTimeMilliseconds);
+            const text = (l && l.lyricLine || '').replace(/♪/g, '').trim();
+            return Number.isFinite(start) ? `${msToLrc(start)}${text}` : '';
+          }).filter(Boolean).join('\n');
+        }
+      }
+    } catch (_) { lrc = ''; }
+    ytmTimedCache.set(videoId, lrc);
+    return lrc;
+  }
+  function startYtmLyrics(lrc, plainText) {
+    const hints = getPageHints();
+    startTrack({
+      ok: true,
+      track: { title: hints.track || '', artist: hints.artist || '', durationMs: hints.duration ? hints.duration * 1000 : 0, playOffsetMs: (hints.currentTime || 0) * 1000 },
+      lyrics: { synced: lrc || '', plain: plainText || '', provider: 'youtube-music' },
+      match: {},
+      hints,
+      __ytmTried: true
+    });
+  }
+
   /* ── YouTube Music's own lyrics (Lyrics tab), used when LRCLIB and
      lyrics.ovh have nothing. They have no timing, so they scroll with an
      estimated pace. The tab only loads its text when opened, so it is
@@ -623,16 +695,12 @@
       // No lyrics from LRCLIB / lyrics.ovh: try the lyrics YouTube Music shows
       // in its own Lyrics tab before giving up.
       const original = message;
-      readYouTubeMusicLyrics().then((text) => {
-        if (text) {
-          const hints = getPageHints();
-          startTrack({
-            ok: true,
-            track: { title: hints.track || '', artist: hints.artist || '', durationMs: hints.duration ? hints.duration * 1000 : 0, playOffsetMs: (hints.currentTime || 0) * 1000 },
-            lyrics: { plain: text, synced: '', provider: 'youtube-music' },
-            match: {},
-            hints
-          });
+      readYouTubeMusicTimedLyrics()
+        .then((lrc) => lrc || readYouTubeMusicLyrics().then((text) => (text ? { plain: text } : '')))
+        .then((found) => {
+        if (found) {
+          if (typeof found === 'string') startYtmLyrics(found, '');
+          else startYtmLyrics('', found.plain);
         } else {
           onRuntimeMessage(Object.assign({}, original, { __ytmTried: true }));
         }
@@ -1564,6 +1632,13 @@
     const plain = lyrics.plain
       ? lyrics.plain.split(/\n+/).map((line) => line.trim()).filter(Boolean)
       : [];
+    if (!synced.length && !payload.__ytmTried && !REMOTE && location.hostname.includes('music.youtube.com')) {
+      // Untimed lyrics: YouTube Music may have them with timing
+      const videoId = ytmVideoId();
+      readYouTubeMusicTimedLyrics().then((lrc) => {
+        if (lrc && ytmVideoId() === videoId && state.lastPayload === payload) startYtmLyrics(lrc, lyrics.plain || '');
+      }).catch(() => {});
+    }
 
     const untimedDurationMs = Number(track.durationMs || 0) || (payload.hints && payload.hints.duration ? payload.hints.duration * 1000 : 0);
     const prepared = prepareLines(synced.length ? synced : fakeTimedLyrics(plain, untimedDurationMs));
@@ -1575,7 +1650,7 @@
     state.currentIndex = -1;
     state.currentMoment = null;
     state.trackTitle = title;
-    state.lyricSource = synced.length ? 'synced' : (lyrics.provider === 'youtube-music' ? 'YouTube Music lyrics, no timing' : 'plain fallback');
+    state.lyricSource = lyrics.provider === 'youtube-music' ? (synced.length ? 'synced · YouTube Music' : 'YouTube Music lyrics, no timing') : (synced.length ? 'synced' : 'plain fallback');
     state.syncOffsetMs = computeAdaptiveSyncOffset(prepared);
     state.trackKey = trackStorageKey(track);
     state.trackDurationMs = Number(track.durationMs || 0) ||
