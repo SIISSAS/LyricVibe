@@ -2358,3 +2358,14 @@
 /* A stale copy left by an older or reloaded version of the extension never
    shows (see data-lvx-live in content.js). */
 #lvx-root:not([data-lvx-live]) { display: none !important; }
+
+/* ── Stable panel layout: nothing moves when a label or the status text changes ── */
+#lvx-root .lvx-hud-label { min-width: 10.5em; }
+#lvx-root .lvx-quality-btn { min-width: 9.5em; text-align: center; }
+#lvx-root .lvx-vocal-label { min-width: 106px; }
+#lvx-root .lvx-vocal-preset { min-width: 46px; text-align: center; }
+#lvx-root .lvx-hud-text {
+  order: 99;              /* status message always on its own last line */
+  flex: 1 0 100%;
+  min-height: 1.2em;
+}

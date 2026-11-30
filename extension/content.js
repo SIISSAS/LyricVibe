@@ -293,23 +293,32 @@
   vocalControls.className = 'lvx-vocal-controls';
   const vocalLabel = document.createElement('span');
   vocalLabel.className = 'lvx-vocal-label';
-  vocalLabel.textContent = 'VOICE −0%';
+  vocalLabel.textContent = 'VOICE ORIGINAL';
+  /* The singer keeps hearing the original voice as a guide: the slider is an
+     attenuation in dB (0 = original, max -24 dB), never a full removal. */
+  const VOCAL_MAX_DB = 24;
+  const dbToAmount = (db) => (db > 0 ? 1 - Math.pow(10, -db / 20) : 0);
   const vocalSlider = document.createElement('input');
   vocalSlider.type = 'range';
   vocalSlider.min = '0';
-  vocalSlider.max = '100';
-  vocalSlider.step = '5';
+  vocalSlider.max = String(VOCAL_MAX_DB);
+  vocalSlider.step = '1';
   vocalSlider.value = '0';
   vocalSlider.className = 'lvx-vocal-slider';
-  vocalSlider.title = 'How much of the lead voice to remove (0% = original song)';
-  const vocalPresets = [0, 50, 80, 100].map((v) => {
+  vocalSlider.title = 'How much quieter the lead voice plays (0 dB = original song)';
+  const vocalPresets = [0, 6, 9, 12].map((v) => {
     const b = document.createElement('button');
     b.className = 'lvx-vocal-preset';
-    b.textContent = v === 0 ? 'OFF' : `${v}%`;
-    b.title = v === 0 ? 'Original voice' : `Remove ${v}% of the voice`;
+    b.textContent = v === 0 ? 'OFF' : `−${v} dB`;
+    b.title = v === 0 ? 'Original voice'
+      : v === 6 ? 'Guide voice, clearly audible'
+      : v === 9 ? 'Guide voice, the singer stands out (recommended)'
+      : 'Faint guide voice';
     b.addEventListener('click', () => { vocalSlider.value = String(v); applyVocalAmount(); });
     return b;
   });
+  const vocalDb = () => Math.max(0, Math.min(VOCAL_MAX_DB, Number(vocalSlider.value) || 0));
+  const vocalText = () => (vocalDb() > 0 ? `VOICE −${vocalDb()} dB` : 'VOICE ORIGINAL');
   vocalSlider.addEventListener('input', () => applyVocalAmount());
   vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets);
   const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
@@ -326,22 +335,22 @@
     windowBridgeBroadcast({ type: 'screen', screen: music ? 'logo' : 'lyrics' });
     if (Vocals && vocalSupported) {
       // MUSIC = original song; KARAOKE = back to the voice level chosen for singing
-      Vocals.setAmount(music ? 0 : (Number(vocalSlider.value) || 0) / 100, getMedia());
+      Vocals.setAmount(music ? 0 : dbToAmount(vocalDb()), getMedia());
     }
-    vocalLabel.textContent = music ? 'VOICE ORIGINAL' : `VOICE −${Number(vocalSlider.value) || 0}%`;
+    vocalLabel.textContent = music ? 'VOICE ORIGINAL' : vocalText();
     setHud(music ? 'MUSIC: original song, logo on the TV' : 'KARAOKE: lyrics on, voice reduced as set');
     state.currentIndex = -999;
   }
 
   async function applyVocalAmount() {
     if (state.screenMode === 'music') return;
-    const pct = Number(vocalSlider.value) || 0;
-    vocalLabel.textContent = `VOICE −${pct}%`;
-    vocalControls.classList.toggle('lvx-vocal-on', pct > 0);
+    const db = vocalDb();
+    vocalLabel.textContent = vocalText();
+    vocalControls.classList.toggle('lvx-vocal-on', db > 0);
     if (!Vocals) return;
-    const ok = await Vocals.setAmount(pct / 100, getMedia());
-    if (!ok && pct > 0) setHud('Voice reducer could not start on this player', true);
-    else if (pct > 0) setHud(`Voice reduced ${pct}% · lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
+    const ok = await Vocals.setAmount(dbToAmount(db), getMedia());
+    if (!ok && db > 0) setHud('Voice reducer could not start on this player', true);
+    else if (db > 0) setHud(`Guide voice −${db} dB · lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
     else setHud('Original voice');
     state.currentIndex = -999;
   }

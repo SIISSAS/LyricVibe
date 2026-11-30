@@ -90,7 +90,7 @@ The toolbar is a floating panel: drag it by **⠿**, minimize it with **▾** (o
 
 ### Voice reducer (YouTube Music / YouTube)
 
-In the toolbar, **VOICE** removes a percentage of the lead voice (slider, or OFF / 50% / 80% / 100%) while keeping bass, drums panned wide and the rest of the backing track. It runs in the tab, in real time (≈90 ms delay, compensated in the lyrics), and the sound keeps coming out of the laptop. It works on centered lead vocals: wide backing vocals stay, and centered instruments in the voice range (snare, some synths) get softer too. It does not work on Spotify (protected audio).
+In the toolbar, **VOICE** lowers the original lead voice so it stays as a guide for the singer while their own voice stands out (slider from 0 to −24 dB, or OFF / −6 dB / −9 dB / −12 dB; −9 dB is the recommended guide level). It never removes the voice completely and always uses the original track, not a karaoke version. It runs in the tab, in real time (≈90 ms delay, compensated in the lyrics), and the sound keeps coming out of the laptop. It works on centered lead vocals: wide backing vocals stay, and centered instruments in the voice range (snare, some synths) get softer too. It does not work on Spotify (protected audio).
 
 ### Playlists
 
