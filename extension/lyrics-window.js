@@ -253,6 +253,7 @@ window.__LVX_REMOTE = true;
   function showStatus(text) {
     el.status.textContent = text || '';
     document.body.classList.toggle('lw-has-status', Boolean(text));
+    document.documentElement.classList.toggle('lw-has-status', Boolean(text));
   }
 
   /* Self-heal: the clock carries what the tab is showing. If this window has
@@ -320,6 +321,7 @@ window.__LVX_REMOTE = true;
     state.mode = mode === 'karaoke' ? 'karaoke' : 'theme';
     document.body.classList.toggle('lw-mode-theme', state.mode === 'theme');
     document.body.classList.toggle('lw-mode-karaoke', state.mode === 'karaoke');
+    document.documentElement.classList.toggle('lw-mode-karaoke', state.mode === 'karaoke'); // #lvx-root lives outside <body>
     if (persist) {
       try { chrome.storage.local.set({ [MODE_KEY]: state.mode }); } catch (_) {}
     }

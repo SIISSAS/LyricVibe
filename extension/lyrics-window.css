@@ -167,8 +167,8 @@ body.lw-idle .lw-bar > :not(.lw-quality) { opacity: 0; transition: opacity 0.4s 
 
 .lw-prev { font-size: calc(3.2vmin * var(--lw-scale)); color: var(--lw-faint); font-weight: 600; }
 .lw-current { font-size: calc(7.4vmin * var(--lw-scale)); min-height: 1.2em; }
-.lw-next { font-size: calc(4.6vmin * var(--lw-scale)); color: var(--lw-dim); font-weight: 700; }
-.lw-next2 { font-size: calc(3.2vmin * var(--lw-scale)); color: var(--lw-faint); font-weight: 600; }
+.lw-next { font-size: calc(6vmin * var(--lw-scale)); color: var(--lw-dim); font-weight: 700; }
+.lw-next2 { font-size: calc(4.2vmin * var(--lw-scale)); color: var(--lw-faint); font-weight: 600; }
 
 /* Karaoke fill: each word is painted left→right as it is sung (--p = 0..100%) */
 .lw-word {
@@ -222,8 +222,10 @@ body.lw-idle .lw-bar > :not(.lw-quality) { opacity: 0; transition: opacity 0.4s 
 
 /* Modes: plugin theme (same renderer/animations as the tab) or karaoke view */
 body.lw-mode-theme .lw-stage { visibility: hidden; }
-body.lw-mode-karaoke #lvx-root { display: none !important; }
+body.lw-mode-karaoke #lvx-root,
+html.lw-mode-karaoke #lvx-root { display: none !important; }
 body.lw-has-status #lvx-root,
+html.lw-has-status #lvx-root,
 body.lw-has-status .lw-stage { visibility: hidden; }
 
 /* MUSIC mode: logo made of particles, no lyrics */
