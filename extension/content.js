@@ -20,6 +20,11 @@
   ]);
   const TAG_OPENERS = new Set(['is', 'are', 'was', 'were', 'not', 'no', 'never', 'only', 'all']);
 
+  /* REMOTE mode: this same renderer also runs inside the floating lyrics
+     window (lyrics-window.html), driven by the music tab's clock, so every
+     theme and animation looks the same on the second screen. */
+  const REMOTE = window.__LVX_REMOTE === true;
+
   /* If overlay already exists, just show it */
   if (window.__lyricVibeOverlay && window.__lyricVibeOverlay.show) {
     /* Only reuse the old overlay if its extension context is still alive.
@@ -97,6 +102,7 @@
      ══════════════════════════════════════ */
   const root = document.createElement('div');
   root.id = 'lvx-root';
+  if (REMOTE) root.classList.add('lvx-remote');
 
   const stage = document.createElement('div');
   stage.className = 'lvx-stage';
@@ -163,7 +169,36 @@
   qualityButton.title = 'Karaoke check for this track. Click to mark it verified / broken (K)';
   qualityButton.addEventListener('click', () => cycleQualityMark());
 
-  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton);
+  /* Second-screen controls: shown only while the lyrics window is open, so
+     the operator drives the TV from the laptop. */
+  const remoteControls = document.createElement('div');
+  remoteControls.className = 'lvx-remote-controls';
+  const makeRemoteBtn = (label, title, action) => {
+    const b = document.createElement('button');
+    b.className = 'lvx-remote-btn';
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', () => windowBridgeBroadcast({ type: 'control', action }));
+    return b;
+  };
+  const remoteLabel = document.createElement('span');
+  remoteLabel.className = 'lvx-remote-label';
+  remoteLabel.textContent = 'TV';
+  remoteControls.append(
+    remoteLabel,
+    makeRemoteBtn('STYLE', 'Switch the TV between the plugin theme and the karaoke view', 'mode'),
+    makeRemoteBtn('A−', 'Smaller text on the TV', 'smaller'),
+    makeRemoteBtn('A+', 'Bigger text on the TV', 'bigger'),
+    makeRemoteBtn('⛶', 'Fullscreen on/off on the TV', 'fullscreen')
+  );
+
+  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton, remoteControls);
+
+  /* Up next: karaoke check of the following tracks in the queue/playlist,
+     looked up ahead of time (also pre-loads their lyrics for instant start). */
+  const upNext = document.createElement('div');
+  upNext.className = 'lvx-upnext';
+  upNext.hidden = true;
 
   /* Next-line preview (bottom center) */
   const preview = document.createElement('div');
@@ -227,7 +262,7 @@
   ].join('\n');
   shortcutsPanel.querySelector('.lvx-shortcuts-close').addEventListener('click', () => toggleShortcutsPanel(false));
 
-  root.append(stage, preview, progress, hud, shortcutsPanel);
+  root.append(stage, preview, progress, hud, upNext, shortcutsPanel);
   document.documentElement.appendChild(root);
 
   window.__lyricVibeOverlay = {
@@ -239,7 +274,23 @@
     },
     show,
     hide: teardown,
-    hints: getPageHints
+    hints: getPageHints,
+    // Used by the floating window (REMOTE mode)
+    startTrack: (payload) => startTrack(payload),
+    applyTheme: (name) => { if (THEMES.includes(name)) applyTheme(name); },
+    setFontScale: (scale) => setFontScale(scale),
+    setRemoteClock: (fn) => { state.remoteClock = typeof fn === 'function' ? fn : null; },
+    clear: () => {
+      cancelLoop();
+      clearRevealTimers();
+      flowTeardown();
+      state.active = false;
+      state.lines = [];
+      state.currentIndex = -1;
+      state.currentMoment = null;
+      stage.textContent = '';
+      preview.textContent = '';
+    }
   };
 
   setHud('Ready. Play music, then click LyricVibe.', false, true);
@@ -251,7 +302,7 @@
         applyTheme(result.lvxTheme);
       }
       if (result && Number.isFinite(result.lvxFontScale)) {
-        state.fontScale = clamp(result.lvxFontScale, 0.6, 1.6);
+        if (!REMOTE) state.fontScale = clamp(result.lvxFontScale, 0.6, 1.6);
       }
       if (result && result.lvxLiteMode) {
         state.liteMode = true;
@@ -265,13 +316,13 @@
 
   /* Universal track-change observer: auto-refresh when song changes
      on ANY supported platform (YouTube Music, SoundCloud, Spotify, etc.) */
-  setupTrackChangeObserver();
+  if (!REMOTE) setupTrackChangeObserver();
 
   /* ══════════════════════════════════════
      MESSAGE LISTENER
      ══════════════════════════════════════ */
   if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return; // extension context invalidated
-  chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  if (!REMOTE) chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     if (!message || !message.type) return;
 
     if (message.type === 'LV_GET_HINTS') {
@@ -370,6 +421,11 @@
 
     if (message.type === 'LV_TRACK') {
       startTrack(message.payload);
+      setTimeout(() => checkUpcoming(true), 1500);
+    }
+
+    if (message.type === 'LV_UPCOMING') {
+      renderUpNext(message.items);
     }
 
     if (message.type === 'LV_STOP') {
@@ -377,7 +433,7 @@
     }
   });
 
-  document.addEventListener('keydown', handleKeys, true);
+  if (!REMOTE) document.addEventListener('keydown', handleKeys, true);
   window.addEventListener('resize', () => {
     if (state.currentMoment) fitMoment(state.currentMoment);
     if (state.theme === 'flow') flowFitAllSlots();
@@ -394,10 +450,11 @@
   let windowClockTimer = 0;
   let windowClockTicks = 0;
 
-  chrome.runtime.onConnect.addListener((port) => {
+  if (!REMOTE) chrome.runtime.onConnect.addListener((port) => {
     if (!port || port.name !== 'lvx-window') return;
     windowPorts.add(port);
     root.classList.add('lvx-windowed'); // lyrics live on the other screen: free the player here
+    hud.classList.remove('lvx-dim');
     port.onDisconnect.addListener(() => {
       windowPorts.delete(port);
       if (!windowPorts.size) {
@@ -424,6 +481,7 @@
       durationMs: state.trackDurationMs,
       artworkUrl: state.artworkUrl,
       quality: state.quality,
+      payload: state.lastPayload,
       lines: state.lines.map((line) => ({ time: line.time, nextTime: line.nextTime, text: line.text }))
     };
   }
@@ -518,68 +576,16 @@
      good = synced lyrics that match the song; warn = probably fine but the
      version/duration differs; bad = no timing, wrong version, no lyrics.
      The operator can override it per song (K): verified or broken. */
-  function assessLyricQuality(payload, syncedCount, lines) {
-    const lyrics = payload.lyrics || {};
-    const match = payload.match || {};
-    const hints = payload.hints || {};
-    const track = payload.track || {};
-    const reasons = [];
-    let level = 'good';
-    const worse = (l) => { if (l === 'bad' || (l === 'warn' && level === 'good')) level = l; };
-
-    if (!lines.length) return { level: 'bad', label: 'NO LYRICS', reasons: ['No lyrics found'] };
-    if (match.instrumental) return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Marked as instrumental'] };
-    if (!syncedCount) {
-      return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Lyrics have no timing — they will not follow the song'] };
-    }
-
-    const actualS = Number(hints.duration) || (Number(track.durationMs) || 0) / 1000;
-    const expectedS = Number(match.duration) || 0;
-    if (actualS > 0 && expectedS > 0) {
-      const diff = actualS - expectedS;
-      const isYouTube = location.hostname.includes('youtube.com');
-      const videoIntro = isYouTube && diff > 4 && diff < 60;
-      if (Math.abs(diff) > 20 && !videoIntro) {
-        worse('bad');
-        reasons.push(`Different version: song is ${Math.round(Math.abs(diff))}s ${diff > 0 ? 'longer' : 'shorter'} than the lyrics`);
-      } else if (videoIntro) {
-        worse('warn');
-        reasons.push(`Music video with ~${Math.round(diff)}s intro — sync is estimated`);
-      } else if (Math.abs(diff) > 3) {
-        worse('warn');
-        reasons.push(`Length differs by ${Math.round(Math.abs(diff))}s — check the sync`);
-      }
-      const last = lines[lines.length - 1];
-      if (last && last.time > actualS * 1000 + 5000) {
-        worse('bad');
-        reasons.push('Lyrics run past the end of the song');
-      }
-    }
-
-    // Page titles are sometimes parsed as "title - artist", so accept either field.
-    const gotTitle = normalize(match.trackName || match.name || '');
-    const candidates = [normalize(track.title || ''), normalize(track.artist || '')].filter(Boolean);
-    const overlaps = (a, b) => a.includes(b) || b.includes(a);
-    if (gotTitle && candidates.length && !candidates.some((c) => overlaps(c, gotTitle))) {
-      worse('warn');
-      reasons.push(`Lyrics are for "${match.trackName || match.name}"`);
-    }
-    if (lines.length < 6) {
-      worse('warn');
-      reasons.push('Very few lyric lines');
-    }
-    if (lyrics.provider && lyrics.provider !== 'LRCLIB') {
-      worse('warn');
-      reasons.push(`Lyrics from ${lyrics.provider}`);
-    }
-
-    const label = level === 'good' ? 'KARAOKE OK' : level === 'warn' ? 'CHECK SYNC' : 'NOT SINGABLE';
-    return { level, label, reasons: reasons.length ? reasons : ['Synced lyrics match this song'] };
+  /* Karaoke check lives in quality.js (shared with the service worker, which
+     also pre-checks upcoming playlist tracks). */
+  const Quality = window.LyricVibeQuality || null;
+  function assessLyricQuality(payload) {
+    if (!Quality) return { level: 'warn', label: 'CHECK SYNC', reasons: ['Karaoke check unavailable'] };
+    return Quality.assess(payload, { isYouTube: location.hostname.includes('youtube.com') });
   }
 
   function applyQualityMark(auto, mark) {
-    if (mark === 'ok') return { level: 'good', label: 'VERIFIED', reasons: ['Marked as working'], auto, mark };
-    if (mark === 'bad') return { level: 'bad', label: 'MARKED BROKEN', reasons: ['Marked as not working for karaoke'], auto, mark };
+    if (Quality) return Quality.applyMark(auto, mark);
     return { ...auto, auto, mark: '' };
   }
 
@@ -612,6 +618,102 @@
       : next === 'bad' ? 'Track marked as broken — it will show red next time'
         : 'Track check back to automatic');
   }
+
+  /* ── Playlist / queue look-ahead ── */
+  function parseClock(text) {
+    const m = String(text || '').trim().match(/^(?:(\d+):)?(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return (Number(m[1] || 0) * 3600) + Number(m[2]) * 60 + Number(m[3]);
+  }
+
+  function readUpcomingTracks(max = 8) {
+    const out = [];
+    const push = (track, artist, duration) => {
+      track = cleanText(track || '');
+      artist = cleanText(artist || '');
+      if (track && out.length < max) out.push({ track, artist, duration: duration || null });
+    };
+    try {
+      const host = location.hostname;
+      if (host.includes('music.youtube.com')) {
+        // The queue lives in the player page (ytmusic-player-queue). Some
+        // items are wrapped in ytmusic-playlist-panel-video-wrapper-renderer.
+        const items = [...document.querySelectorAll('ytmusic-player-queue ytmusic-player-queue-item')];
+        const current = items.findIndex((it) => it.hasAttribute('selected') || it.getAttribute('play-button-state') === 'playing' || it.getAttribute('play-button-state') === 'paused');
+        if (current >= 0) {
+          items.slice(current + 1).forEach((it) => {
+            const title = it.querySelector('.song-title');
+            const byline = it.querySelector('.byline');
+            const dur = it.querySelector('.duration');
+            const artist = byline ? (byline.getAttribute('title') || byline.textContent).split(/\s+•\s+/)[0] : '';
+            push(title && (title.getAttribute('title') || title.textContent), artist, parseClock(dur && dur.textContent));
+          });
+        }
+      } else if (host.includes('spotify.com')) {
+        // Only visible when the Queue panel/page is open.
+        const rows = [...document.querySelectorAll('[data-testid="tracklist-row"]')];
+        const nowTitle = normalize(getPageHints().track || '');
+        let passedCurrent = !nowTitle;
+        rows.forEach((row) => {
+          const titleEl = row.querySelector('[data-testid="internal-track-link"] div, [data-testid="internal-track-link"]');
+          const title = titleEl ? titleEl.textContent : '';
+          if (!passedCurrent) { if (normalize(title) === nowTitle) passedCurrent = true; return; }
+          const artist = [...row.querySelectorAll('a[href*="/artist/"]')].map((a) => a.textContent).join(', ');
+          const durText = [...row.querySelectorAll('div')].map((d) => d.textContent.trim()).reverse().find((t) => /^\d{1,2}:\d{2}$/.test(t));
+          push(title, artist, parseClock(durText));
+        });
+      } else if (host.includes('soundcloud.com')) {
+        const items = [...document.querySelectorAll('.queue__itemWrapper, .queueItemView')];
+        const current = items.findIndex((it) => it.querySelector('.queueItemView.m-active, .m-playing') || it.classList.contains('m-active'));
+        items.slice(current + 1).forEach((it) => {
+          const raw = cleanText((it.querySelector('.queueItemView__title') || {}).textContent || '');
+          const user = cleanText((it.querySelector('.queueItemView__username') || {}).textContent || '');
+          const dash = raw.match(/^(.+?)\s*[-–—]\s+(.+)$/);
+          if (dash) push(dash[2], dash[1], null); else push(raw, user, null);
+        });
+      }
+    } catch (_) {}
+    return out;
+  }
+
+  let lastUpcomingSig = '';
+  function checkUpcoming(force = false) {
+    if (REMOTE || !state.active) return;
+    const items = readUpcomingTracks();
+    const sig = items.map((it) => `${it.track}|${it.artist}`).join('\n');
+    if (!force && sig === lastUpcomingSig) return;
+    lastUpcomingSig = sig;
+    if (!items.length) { renderUpNext([]); return; }
+    try { chrome.runtime?.sendMessage({ type: 'LV_PREFETCH', items, host: location.hostname }).catch(() => {}); } catch (_) {}
+  }
+
+  function renderUpNext(items) {
+    state.upcoming = items || [];
+    upNext.textContent = '';
+    if (!state.upcoming.length) { upNext.hidden = true; return; }
+    upNext.hidden = false;
+    const head = document.createElement('div');
+    head.className = 'lvx-upnext-head';
+    head.textContent = 'UP NEXT · KARAOKE CHECK';
+    upNext.appendChild(head);
+    state.upcoming.forEach((it) => {
+      const row = document.createElement('div');
+      row.className = 'lvx-upnext-row';
+      row.dataset.level = it.level || 'pending';
+      const dot = document.createElement('span');
+      dot.className = 'lvx-upnext-dot';
+      const name = document.createElement('span');
+      name.className = 'lvx-upnext-name';
+      name.textContent = [it.artist, it.title].filter(Boolean).join(' — ');
+      const label = document.createElement('span');
+      label.className = 'lvx-upnext-label';
+      label.textContent = it.label || '…';
+      row.title = (it.reasons || []).join(' · ');
+      row.append(dot, name, label);
+      upNext.appendChild(row);
+    });
+  }
+  if (!REMOTE) setInterval(() => checkUpcoming(false), 4000);
 
   function openLyricsWindow() {
     try {
@@ -1150,6 +1252,7 @@
      TRACK START
      ══════════════════════════════════════ */
   function startTrack(payload) {
+    state.lastPayload = payload;
     clearRevealTimers();
     cancelLoop();
     stage.textContent = '';
@@ -1183,7 +1286,7 @@
     progressFill.style.width = '0%';
     state.artworkUrl = getArtworkUrl();
     {
-      const autoQuality = assessLyricQuality(payload, synced.length, prepared);
+      const autoQuality = assessLyricQuality(payload);
       setQuality(applyQualityMark(autoQuality, ''));
       if (state.trackKey) {
         const qualityKey = `lvxQuality:${state.trackKey}`;
@@ -1614,6 +1717,12 @@
      MEDIA TIME (supports Spotify DOM polling + standard)
      ══════════════════════════════════════ */
   function getMediaTimeMs() {
+    // REMOTE (floating window): the music tab sends the lyric clock; add our
+    // own offset back because the render loop subtracts it.
+    if (REMOTE) {
+      const lyricMs = state.remoteClock ? state.remoteClock() : null;
+      return lyricMs === null ? -1e9 : lyricMs + state.syncOffsetMs;
+    }
     // ─── SPOTIFY: ALWAYS use DOM polling, NEVER trust <video>/<audio> elements ───
     // Spotify has hidden media elements (Canvas loops, DRM playback via EME)
     // whose currentTime is WRONG — it loops, freezes, or reports DRM stream time.
@@ -2000,7 +2109,7 @@
 
   function setFontScale(scale) {
     state.fontScale = clamp(Math.round(scale * 10) / 10, 0.6, 1.6);
-    try { chrome.storage.local.set({ lvxFontScale: state.fontScale }); } catch (_) {}
+    if (!REMOTE) { try { chrome.storage.local.set({ lvxFontScale: state.fontScale }); } catch (_) {} }
     setHud(`Text size ${Math.round(state.fontScale * 100)}%  (+ / - to adjust)`);
     // Re-render the current line at the new size
     state.currentIndex = -999;
@@ -2510,6 +2619,7 @@
       root.setAttribute('data-lvx-theme', name);
     }
     themeButton.textContent = THEME_LABELS[name] || name.toUpperCase();
+    if (REMOTE) return; // the window follows the tab's theme, never sets it
     try {
       chrome.storage.local.set({ lvxTheme: name });
     } catch (_) {}
@@ -2551,7 +2661,7 @@
 
   function show() {
     if (!root.isConnected) {
-      root.append(stage, preview, progress, hud, shortcutsPanel);
+      root.append(stage, preview, progress, hud, upNext, shortcutsPanel);
       document.documentElement.appendChild(root);
     }
   }
@@ -2569,7 +2679,9 @@
     hudText.textContent = text;
     clearTimeout(state.hudTimer);
     if (!sticky) {
-      state.hudTimer = setTimeout(() => hud.classList.add('lvx-dim'), 3400);
+      state.hudTimer = setTimeout(() => {
+        if (!root.classList.contains('lvx-windowed')) hud.classList.add('lvx-dim');
+      }, 3400);
     }
   }
 

@@ -37,11 +37,11 @@ body.lw-idle { cursor: none; }
 /* Cover art of the current song, blurred and darkened for contrast */
 .lw-bg {
   position: fixed;
-  inset: -60px;
+  inset: -24px;
   z-index: -2;
   background-size: cover;
   background-position: center;
-  filter: blur(36px) brightness(0.32) saturate(1.2);
+  filter: blur(6px) brightness(0.55) saturate(1.1);
   opacity: 0;
   transition: opacity 0.8s ease, background-image 0.8s ease;
 }
@@ -52,12 +52,12 @@ body.lw-idle { cursor: none; }
   inset: 0;
   z-index: -1;
   background:
-    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.72) 100%);
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.25) 70%, rgba(0, 0, 0, 0.5) 100%);
 }
 
 .lw-cover {
-  width: 26px;
-  height: 26px;
+  width: 34px;
+  height: 34px;
   border-radius: 4px;
   object-fit: cover;
 }
@@ -65,14 +65,12 @@ body.lw-idle { cursor: none; }
 
 /* Karaoke check: always visible, top-right */
 .lw-quality {
-  position: fixed;
-  top: 12px;
-  right: 14px;
-  z-index: 5;
+  flex: 0 1 auto;
+  min-width: 0;
   display: flex;
   align-items: center;
   gap: 8px;
-  max-width: min(46vw, 520px);
+  max-width: 46vw;
   padding: 6px 12px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.55);
@@ -97,14 +95,19 @@ body.lw-idle { cursor: none; }
 .lw-quality[data-level="good"] .lw-quality-reason { display: none; }
 body.lw-idle .lw-quality[data-level="good"] { opacity: 0.35; }
 
-/* Leave room for the badge in the toolbar */
-.lw-bar { padding-right: min(48vw, 540px); }
+
 
 .lw-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
   display: flex;
   align-items: center;
   gap: 12px;
   padding: 8px 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent);
   font-size: 12px;
   letter-spacing: 0.08em;
   color: var(--lw-dim);
@@ -112,7 +115,9 @@ body.lw-idle .lw-quality[data-level="good"] { opacity: 0.35; }
   flex: none;
 }
 
-body.lw-idle .lw-bar { opacity: 0; }
+/* Idle: hide toolbar & cursor but keep the karaoke check visible */
+body.lw-idle .lw-bar { background: none; }
+body.lw-idle .lw-bar > :not(.lw-quality) { opacity: 0; transition: opacity 0.4s ease; }
 
 .lw-brand { font-weight: 800; color: var(--lw-accent); }
 
@@ -140,6 +145,8 @@ body.lw-idle .lw-bar { opacity: 0; }
 
 .lw-stage {
   flex: 1;
+  position: relative;
+  z-index: 2;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -193,6 +200,16 @@ body.lw-idle .lw-bar { opacity: 0; }
 .lw-countdown i.lw-off { opacity: 0.15; transform: scale(0.7); }
 
 .lw-status {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6vw;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
   font-size: calc(3.4vmin * var(--lw-scale));
   color: var(--lw-dim);
   font-weight: 600;
@@ -200,5 +217,11 @@ body.lw-idle .lw-bar { opacity: 0; }
 
 .lw-status:empty { display: none; }
 
-.lw-progress { height: 4px; background: rgba(255, 255, 255, 0.06); flex: none; }
+.lw-progress { position: relative; z-index: 21; height: 4px; background: rgba(255, 255, 255, 0.06); flex: none; }
 .lw-progress-fill { height: 100%; width: 0%; background: var(--lw-accent); }
+
+/* Modes: plugin theme (same renderer/animations as the tab) or karaoke view */
+body.lw-mode-theme .lw-stage { visibility: hidden; }
+body.lw-mode-karaoke #lvx-root { display: none !important; }
+body.lw-has-status #lvx-root,
+body.lw-has-status .lw-stage { visibility: hidden; }

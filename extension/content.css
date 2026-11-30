@@ -2146,3 +2146,81 @@
   bottom: 96px;
   left: 16px;
 }
+
+/* ── Second-screen controls in the HUD (only while the window is open) ── */
+.lvx-remote-controls { display: none; align-items: center; gap: 5px; }
+#lvx-root.lvx-windowed .lvx-remote-controls { display: flex; }
+#lvx-root.lvx-windowed .lvx-hud {
+  flex-wrap: wrap;
+  max-width: min(860px, calc(100vw - 32px));
+  opacity: 1 !important;
+}
+.lvx-remote-label {
+  color: #ff7aa8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-left: 4px;
+}
+.lvx-remote-btn {
+  border: 1px solid rgba(255,122,168,0.45);
+  border-radius: 5px;
+  background: rgba(255,122,168,0.08);
+  color: #ffd0df;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-remote-btn:hover { background: rgba(255,122,168,0.2); }
+
+/* ── Up next: karaoke check of the following tracks ── */
+.lvx-upnext {
+  position: absolute;
+  right: 24px;
+  top: 22px;
+  width: min(380px, calc(100vw - 48px));
+  padding: 8px 10px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 8px;
+  background: rgba(0,0,0,0.78);
+  color: rgba(255,255,255,0.85);
+  font: 11px/1.35 "Space Grotesk", "Inter", Arial, sans-serif;
+  pointer-events: auto;
+}
+.lvx-upnext[hidden] { display: none; }
+#lvx-root.lvx-windowed .lvx-upnext { top: auto; right: auto; left: 16px; bottom: 196px; }
+.lvx-upnext-head {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #21e6c1;
+  margin-bottom: 4px;
+}
+.lvx-upnext-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.lvx-upnext-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.3); flex: none; }
+.lvx-upnext-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvx-upnext-label { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; opacity: 0.9; }
+.lvx-upnext-row[data-level="good"] .lvx-upnext-dot { background: #3ddc84; }
+.lvx-upnext-row[data-level="good"] .lvx-upnext-label { color: #3ddc84; }
+.lvx-upnext-row[data-level="warn"] .lvx-upnext-dot { background: #ffb020; }
+.lvx-upnext-row[data-level="warn"] .lvx-upnext-label { color: #ffb020; }
+.lvx-upnext-row[data-level="bad"] .lvx-upnext-dot { background: #ff4d5e; }
+.lvx-upnext-row[data-level="bad"] .lvx-upnext-label { color: #ff4d5e; }
+.lvx-upnext-row[data-level="pending"] .lvx-upnext-dot { animation: lvx-upnext-pulse 1s ease-in-out infinite; }
+@keyframes lvx-upnext-pulse { 50% { opacity: 0.25; } }
+
+/* ── REMOTE: the renderer running inside the floating window ── */
+#lvx-root.lvx-remote { z-index: 1; }
+#lvx-root.lvx-remote .lvx-stage {
+  background: transparent;
+  backdrop-filter: none;
+}
+#lvx-root.lvx-remote .lvx-hud,
+#lvx-root.lvx-remote .lvx-upnext,
+#lvx-root.lvx-remote .lvx-progress,
+#lvx-root.lvx-remote .lvx-shortcuts-panel {
+  display: none !important;
+}

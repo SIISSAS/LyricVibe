@@ -4,26 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>LyricVibe — Lyrics</title>
+  <link rel="stylesheet" href="content.css">
   <link rel="stylesheet" href="lyrics-window.css">
 </head>
-<body>
+<body class="lw-mode-theme">
   <div class="lw-bg" id="lw-bg" aria-hidden="true"></div>
   <div class="lw-shade" aria-hidden="true"></div>
-
-  <div class="lw-quality" id="lw-quality" hidden>
-    <span class="lw-quality-dot"></span>
-    <span class="lw-quality-label" id="lw-quality-label"></span>
-    <span class="lw-quality-reason" id="lw-quality-reason"></span>
-  </div>
 
   <header class="lw-bar">
     <img class="lw-cover" id="lw-cover" alt="" hidden>
     <span class="lw-brand">LYRICVIBE</span>
     <span class="lw-title" id="lw-title">Connecting…</span>
     <span class="lw-controls">
+      <button id="lw-mode" title="Switch between the plugin theme and the karaoke view (M)">STYLE</button>
       <button id="lw-smaller" title="Smaller text (-)">A−</button>
       <button id="lw-bigger" title="Bigger text (+)">A+</button>
-      <button id="lw-fullscreen" title="Fullscreen on this screen (F or double-click). Opens fullscreen automatically on a second screen">⛶ FULLSCREEN</button>
+      <button id="lw-fullscreen" title="Fullscreen on this screen (F or double-click). Opens fullscreen automatically on a second screen">⛶</button>
+    </span>
+    <span class="lw-quality" id="lw-quality" hidden>
+      <span class="lw-quality-dot"></span>
+      <span class="lw-quality-label" id="lw-quality-label"></span>
+      <span class="lw-quality-reason" id="lw-quality-reason"></span>
     </span>
   </header>
 
@@ -33,11 +34,14 @@
     <div class="lw-line lw-current" id="lw-current"></div>
     <div class="lw-line lw-next" id="lw-next"></div>
     <div class="lw-line lw-next2" id="lw-next2"></div>
-    <div class="lw-status" id="lw-status"></div>
   </main>
+  <div class="lw-status" id="lw-status"></div>
 
   <div class="lw-progress"><div class="lw-progress-fill" id="lw-progress"></div></div>
 
+  <!-- lyrics-window.js first: it flags REMOTE mode for content.js -->
   <script src="lyrics-window.js"></script>
+  <script src="quality.js"></script>
+  <script src="content.js"></script>
 </body>
 </html>

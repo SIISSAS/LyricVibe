@@ -1,3 +1,4 @@
+importScripts('quality.js');
 const LRCLIB_BASE = 'https://lrclib.net/api';
 const sessions = new Map();
 
@@ -313,6 +314,12 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     openLyricsWindow(sender.tab.id);
   }
 
+  // Playlist look-ahead: pre-load lyrics of the next tracks (so they start
+  // instantly) and tell the operator which ones are singable.
+  if (message.type === 'LV_PREFETCH' && sender.tab && sender.tab.id && Array.isArray(message.items)) {
+    prefetchUpcoming(sender.tab.id, message.items.slice(0, 8), String(message.host || ''));
+  }
+
   // Retry button pressed in content script — clear negative cache so the
   // user's explicit retry always performs a genuinely fresh lookup.
   if (message.type === 'LV_RETRY' && sender.tab && sender.tab.id) {
@@ -513,6 +520,61 @@ async function closeLyricsWindowsFor(tabId) {
     const map = await getWindowMap();
     delete map[tabId];
     await setWindowMap(map);
+  }
+}
+
+/* ══════════════════════════════════════
+   PLAYLIST LOOK-AHEAD
+   ══════════════════════════════════════ */
+const prefetchRuns = new Map(); // tabId -> run token (newer queue cancels older run)
+
+async function prefetchUpcoming(tabId, items, host) {
+  const token = {};
+  prefetchRuns.set(tabId, token);
+  const isYouTube = host.includes('youtube.com');
+  const out = items.map((it) => ({
+    title: String(it.track || ''),
+    artist: String(it.artist || ''),
+    level: 'pending',
+    label: 'CHECKING',
+    reasons: []
+  }));
+  sendToTab(tabId, { type: 'LV_UPCOMING', items: out });
+
+  for (let i = 0; i < items.length; i++) {
+    if (prefetchRuns.get(tabId) !== token) return; // queue changed, newer run active
+    // Don't compete with the song that is starting right now
+    while (detectionLocks.get(tabId)) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (prefetchRuns.get(tabId) !== token) return;
+    }
+    const hints = normalizeHints({ track: items[i].track, artist: items[i].artist, duration: items[i].duration, host });
+    let result = null;
+    try { result = await recognize({ mode: 'metadata', hints }); } catch (_) {}
+
+    let quality;
+    if (result && result.apiError) {
+      quality = { level: 'unknown', label: 'NOT CHECKED', reasons: ['Lyrics server busy — will check when it plays'] };
+    } else if (result && result.ok && hasUsableLyrics(result)) {
+      quality = LyricVibeQuality.assess(result, { isYouTube });
+    } else {
+      quality = { level: 'bad', label: 'NO LYRICS', reasons: [(result && result.message) || 'No lyrics found'] };
+    }
+
+    // Respect the operator's manual mark (same key as the content script)
+    const t = (result && result.track) || trackFromHints(hints) || {};
+    const key = LyricVibeQuality.trackKey(t.title, t.artist);
+    if (key) {
+      try {
+        const stored = await chrome.storage.local.get(`lvxQuality:${key}`);
+        const mark = stored[`lvxQuality:${key}`];
+        if (mark === 'ok' || mark === 'bad') quality = LyricVibeQuality.applyMark(quality, mark);
+      } catch (_) {}
+    }
+
+    out[i] = { ...out[i], level: quality.level, label: quality.label, reasons: quality.reasons };
+    if (prefetchRuns.get(tabId) !== token) return;
+    sendToTab(tabId, { type: 'LV_UPCOMING', items: out });
   }
 }
 
@@ -1523,7 +1585,7 @@ async function injectOverlay(tabId) {
   } catch {}
 
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['quality.js', 'content.js'] });
     return true;
   } catch {
     return false;

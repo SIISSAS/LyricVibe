@@ -2,11 +2,16 @@
    Renders karaoke-style lyrics for one music tab in its own window, so it can
    be dragged to a second monitor (HDMI, projector, TV). This page never plays
    audio: sound keeps coming from the music tab, routed by the OS. */
+// content.js (loaded right after this file) runs in REMOTE mode here: the same
+// themes and animations as the music tab, driven by the tab's clock.
+window.__LVX_REMOTE = true;
+
 (function lyricsWindow() {
   'use strict';
 
   const BOUNDS_KEY = 'lvxWindowBounds';
   const SCALE_KEY = 'lvxWindowScale';
+  const MODE_KEY = 'lvxWindowMode'; // 'theme' (plugin animations) | 'karaoke'
   const MAX_EXTRAPOLATE_MS = 1500;  // don't run ahead if clock messages stop
   const MAX_LINE_FILL_MS = 8000;    // long held notes / instrumental gaps
   const COUNTDOWN_MS = 3000;        // dots before a line after a long gap
@@ -39,8 +44,12 @@
     words: [],            // [{ span, start, end }] for the current line
     scale: 1,
     port: null,
-    reconnectTimer: 0
+    reconnectTimer: 0,
+    mode: 'theme',
+    lastPayload: null
   };
+
+  const overlay = () => window.__lyricVibeOverlay || null;
 
   /* ── Connection to the music tab ── */
   function connect() {
@@ -79,6 +88,11 @@
       state.durationMs = Number(message.durationMs) || 0;
       state.renderedIndex = -2;
       el.title.textContent = message.title || '';
+      state.lastPayload = message.payload || null;
+      const ov = overlay();
+      if (ov && state.lastPayload && state.lines.length) {
+        try { ov.startTrack(state.lastPayload); } catch (_) {}
+      }
       document.title = message.title ? `${message.title} — LyricVibe` : 'LyricVibe — Lyrics';
       showStatus(state.lines.length ? '' : 'No lyrics for this song');
       if (message.artworkUrl) setArtwork(message.artworkUrl);
@@ -95,7 +109,14 @@
         rate: Number(message.rate) || 1,
         at: performance.now()
       };
+    } else if (message.type === 'control') {
+      if (message.action === 'mode') setMode(state.mode === 'theme' ? 'karaoke' : 'theme');
+      if (message.action === 'bigger') setScale(state.scale + 0.1);
+      if (message.action === 'smaller') setScale(state.scale - 0.1);
+      if (message.action === 'fullscreen') toggleFullscreen();
     } else if (message.type === 'status') {
+      const ov = overlay();
+      if (ov) { try { ov.clear(); } catch (_) {} }
       state.lines = [];
       state.renderedIndex = -2;
       clearLines();
@@ -217,6 +238,17 @@
 
   function showStatus(text) {
     el.status.textContent = text || '';
+    document.body.classList.toggle('lw-has-status', Boolean(text));
+  }
+
+  function setMode(mode, persist = true) {
+    state.mode = mode === 'karaoke' ? 'karaoke' : 'theme';
+    document.body.classList.toggle('lw-mode-theme', state.mode === 'theme');
+    document.body.classList.toggle('lw-mode-karaoke', state.mode === 'karaoke');
+    document.getElementById('lw-mode').textContent = state.mode === 'theme' ? 'STYLE: THEME' : 'STYLE: KARAOKE';
+    if (persist) {
+      try { chrome.storage.local.set({ [MODE_KEY]: state.mode }); } catch (_) {}
+    }
   }
 
   /* ── Cover art background ── */
@@ -251,6 +283,8 @@
   function setScale(value, persist = true) {
     state.scale = Math.min(2, Math.max(0.5, Math.round(value * 10) / 10));
     document.documentElement.style.setProperty('--lw-scale', String(state.scale));
+    const ov = overlay();
+    if (ov) { try { ov.setFontScale(state.scale); } catch (_) {} }
     if (persist) {
       try { chrome.storage.local.set({ [SCALE_KEY]: state.scale }); } catch (_) {}
     }
@@ -271,10 +305,12 @@
   document.getElementById('lw-bigger').addEventListener('click', () => setScale(state.scale + 0.1));
   document.getElementById('lw-smaller').addEventListener('click', () => setScale(state.scale - 0.1));
   document.getElementById('lw-fullscreen').addEventListener('click', toggleFullscreen);
-  document.getElementById('lw-stage').addEventListener('dblclick', toggleFullscreen);
+  document.getElementById('lw-mode').addEventListener('click', () => setMode(state.mode === 'theme' ? 'karaoke' : 'theme'));
+  document.addEventListener('dblclick', toggleFullscreen);
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'f' || event.key === 'F') { event.preventDefault(); toggleFullscreen(); }
+    if (event.key === 'm' || event.key === 'M') { event.preventDefault(); setMode(state.mode === 'theme' ? 'karaoke' : 'theme'); }
     if (event.key === '+' || event.key === '=') { event.preventDefault(); setScale(state.scale + 0.1); }
     if (event.key === '-' || event.key === '_') { event.preventDefault(); setScale(state.scale - 0.1); }
   });
@@ -316,7 +352,32 @@
     });
   } catch (_) {}
 
+  // The window follows the theme chosen in the music tab (T there)
+  try {
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes.lvxTheme && changes.lvxTheme.newValue) {
+        const ov = overlay();
+        if (ov) ov.applyTheme(changes.lvxTheme.newValue);
+      }
+    });
+  } catch (_) {}
+
+  setMode('theme', false);
+  try {
+    chrome.storage.local.get(MODE_KEY, (result) => {
+      if (result && result[MODE_KEY]) setMode(result[MODE_KEY], false);
+    });
+  } catch (_) {}
+
   showStatus('Connecting to the music tab…');
-  connect();
+  // content.js loads after this file: hook it up, then connect to the tab
+  window.addEventListener('load', () => {
+    const ov = overlay();
+    if (ov) {
+      ov.setRemoteClock(nowLyricMs);
+      ov.setFontScale(state.scale);
+    }
+    connect();
+  });
   requestAnimationFrame(render);
 })();

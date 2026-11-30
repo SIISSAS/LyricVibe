@@ -73,8 +73,13 @@ Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
 
 - **Second screen connected (HDMI, TV, projector):** the window opens on it, fullscreen, automatically. If you plug the screen in later, the window moves there by itself.
 - **Laptop screen stays free:** while the window is open, the lyrics overlay in the music tab is hidden, so YouTube Music / Spotify / SoundCloud controls and the LyricVibe toolbar stay usable.
-- **Karaoke view:** previous line, current line filling word by word, the next two lines, a 3-dot countdown after long instrumental breaks, and the song's cover art blurred and darkened behind the text for contrast.
+- **Two styles on the TV (`M` or STYLE):** *THEME* runs the same themes and animations as the tab (press `T` in the tab and the TV follows); *KARAOKE* shows previous line, current line filling word by word, the next two lines and a 3-dot countdown after long breaks. Both have the song's cover art behind the text.
+- **Laptop controls:** while the window is open, the toolbar stays visible in the tab with a **TV** group (STYLE, A−, A+, fullscreen), so you drive the second screen without touching it.
 - `F` (or double-click) toggles fullscreen, `+` / `-` change the text size.
+
+### Playlists
+
+LyricVibe reads the next tracks of the queue (YouTube Music queue; Spotify when the Queue panel is open; SoundCloud queue panel), looks up their lyrics ahead of time and shows an **UP NEXT · KARAOKE CHECK** list with a badge per track. When a pre-checked track starts, its lyrics load from cache with no network wait.
 
 ### Karaoke check
 
