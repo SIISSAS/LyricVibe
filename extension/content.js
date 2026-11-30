@@ -110,6 +110,17 @@
 
   const root = document.createElement('div');
   root.id = 'lvx-root';
+  /* Only the live copy carries this mark; content.css hides any #lvx-root
+     without it. The old copy re-attaches its overlay whenever it updates its
+     HUD, so it is also removed again each time it comes back. */
+  root.setAttribute('data-lvx-live', '');
+  if (!REMOTE) {
+    try {
+      new MutationObserver(() => {
+        document.querySelectorAll('#lvx-root:not([data-lvx-live])').forEach((el) => { try { el.remove(); } catch (_) {} });
+      }).observe(document.documentElement, { childList: true });
+    } catch (_) {}
+  }
   if (REMOTE) root.classList.add('lvx-remote');
 
   const stage = document.createElement('div');

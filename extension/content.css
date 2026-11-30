@@ -2354,3 +2354,7 @@
 #lvx-root.lvx-panel-only .lvx-stage,
 #lvx-root.lvx-panel-only .lvx-preview,
 #lvx-root.lvx-panel-only .lvx-progress { display: none !important; }
+
+/* A stale copy left by an older or reloaded version of the extension never
+   shows (see data-lvx-live in content.js). */
+#lvx-root:not([data-lvx-live]) { display: none !important; }
