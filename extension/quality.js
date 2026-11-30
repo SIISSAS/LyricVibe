@@ -30,7 +30,7 @@
   }
 
   function labelFor(level) {
-    return level === 'good' ? 'KARAOKE OK' : level === 'warn' ? 'CHECK SYNC' : 'NOT SINGABLE';
+    return level === 'good' ? 'KARAOKE OK' : level === 'warn' ? 'REVISAR SINCRO' : 'NO CANTABLE';
   }
 
   /**
@@ -39,7 +39,7 @@
    */
   function assess(payload, opts = {}) {
     if (!payload || !payload.lyrics) {
-      return { level: 'bad', label: 'NO LYRICS', reasons: ['No lyrics found'] };
+      return { level: 'bad', label: 'SIN LETRA', reasons: ['No se encontró la letra'] };
     }
     const lyrics = payload.lyrics || {};
     const match = payload.match || {};
@@ -50,11 +50,11 @@
     let level = 'good';
     const worse = (l) => { if (l === 'bad' || (l === 'warn' && level === 'good')) level = l; };
 
-    if (match.instrumental) return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Marked as instrumental'] };
+    if (match.instrumental) return { level: 'bad', label: 'NO CANTABLE', reasons: ['Marcado como instrumental'] };
     if (!times.length) {
-      if (!lyrics.plain) return { level: 'bad', label: 'NO LYRICS', reasons: ['No lyrics found'] };
+      if (!lyrics.plain) return { level: 'bad', label: 'SIN LETRA', reasons: ['No se encontró la letra'] };
       const fromYtm = lyrics.provider === 'youtube-music';
-      return { level: 'warn', label: 'NO TIMING', reasons: [fromYtm ? 'Lyrics from YouTube Music without timing — the scroll pace is estimated' : 'Lyrics have no timing — the scroll pace is estimated'] };
+      return { level: 'warn', label: 'SIN SINCRO', reasons: [fromYtm ? 'Letra de YouTube Music sin tiempos: el ritmo del texto es estimado' : 'La letra no tiene tiempos: el ritmo del texto es estimado'] };
     }
 
     const actualS = Number(hints.duration) || (Number(track.durationMs) || 0) / 1000;
@@ -64,17 +64,17 @@
       const videoIntro = Boolean(opts.isYouTube) && diff > 4 && diff < 60;
       if (Math.abs(diff) > 20 && !videoIntro) {
         worse('bad');
-        reasons.push(`Different version: song is ${Math.round(Math.abs(diff))}s ${diff > 0 ? 'longer' : 'shorter'} than the lyrics`);
+        reasons.push(`Otra versión: el tema dura ${Math.round(Math.abs(diff))} s ${diff > 0 ? 'más' : 'menos'} que la letra`);
       } else if (videoIntro) {
         worse('warn');
-        reasons.push(`Music video with ~${Math.round(diff)}s intro — sync is estimated`);
+        reasons.push(`Video con intro de ~${Math.round(diff)} s: la sincronía es estimada`);
       } else if (Math.abs(diff) > 3) {
         worse('warn');
-        reasons.push(`Length differs by ${Math.round(Math.abs(diff))}s — check the sync`);
+        reasons.push(`La duración difiere ${Math.round(Math.abs(diff))} s: revisá la sincronía`);
       }
       if (times[times.length - 1] > actualS * 1000 + 5000) {
         worse('bad');
-        reasons.push('Lyrics run past the end of the song');
+        reasons.push('La letra sigue después del final del tema');
       }
     }
 
@@ -84,24 +84,24 @@
     const overlaps = (a, b) => a.includes(b) || b.includes(a);
     if (gotTitle && candidates.length && !candidates.some((c) => overlaps(c, gotTitle))) {
       worse('warn');
-      reasons.push(`Lyrics are for "${match.trackName || match.name}"`);
+      reasons.push(`La letra es de "${match.trackName || match.name}"`);
     }
     if (times.length < 6) {
       worse('warn');
-      reasons.push('Very few lyric lines');
+      reasons.push('Muy pocas líneas de letra');
     }
     // YouTube Music timed lyrics belong to the exact video playing, so they are trusted too
     if (lyrics.provider && lyrics.provider !== 'LRCLIB' && lyrics.provider !== 'youtube-music') {
       worse('warn');
-      reasons.push(`Lyrics from ${lyrics.provider}`);
+      reasons.push(`Letra de ${lyrics.provider}`);
     }
 
-    return { level, label: labelFor(level), reasons: reasons.length ? reasons : ['Synced lyrics match this song'] };
+    return { level, label: labelFor(level), reasons: reasons.length ? reasons : ['La letra sincronizada coincide con este tema'] };
   }
 
   function applyMark(auto, mark) {
-    if (mark === 'ok') return { level: 'good', label: 'VERIFIED', reasons: ['Marked as working'], auto, mark };
-    if (mark === 'bad') return { level: 'bad', label: 'MARKED BROKEN', reasons: ['Marked as not working for karaoke'], auto, mark };
+    if (mark === 'ok') return { level: 'good', label: 'VERIFICADO', reasons: ['Marcado como que funciona'], auto, mark };
+    if (mark === 'bad') return { level: 'bad', label: 'MARCADO MALO', reasons: ['Marcado como que no sirve para karaoke'], auto, mark };
     return { ...auto, auto, mark: '' };
   }
 

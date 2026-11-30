@@ -558,7 +558,7 @@ async function prefetchUpcoming(tabId, items, host) {
     } else if (result && result.ok && hasUsableLyrics(result)) {
       quality = LyricVibeQuality.assess(result, { isYouTube });
     } else {
-      quality = { level: 'bad', label: 'NO LYRICS', reasons: [(result && result.message) || 'No lyrics found'] };
+      quality = { level: 'bad', label: 'SIN LETRA', reasons: [(result && result.message) || 'No se encontró la letra'] };
     }
 
     // Respect the operator's manual mark (same key as the content script)

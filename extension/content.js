@@ -135,12 +135,12 @@
 
   const hudText = document.createElement('span');
   hudText.className = 'lvx-hud-text';
-  hudText.textContent = 'Ready';
+  hudText.textContent = 'Listo';
 
   const stopButton = document.createElement('button');
   stopButton.className = 'lvx-stop';
   stopButton.textContent = '✕';
-  stopButton.title = 'Stop LyricVibe (Esc)';
+  stopButton.title = 'Detener LyricVibe (Esc)';
   stopButton.addEventListener('click', () => {
     try { chrome.runtime?.sendMessage({ type: 'LV_CONTENT_STOP' }).catch(() => {}); } catch (_) {}
     teardown();
@@ -149,43 +149,43 @@
   const themeButton = document.createElement('button');
   themeButton.className = 'lvx-theme-btn';
   themeButton.textContent = 'SAMAY';
-  themeButton.title = 'Cycle theme (T)';
+  themeButton.title = 'Cambiar estilo de la letra (T)';
   themeButton.addEventListener('click', () => cycleTheme());
 
   const syncEarlier = document.createElement('button');
   syncEarlier.className = 'lvx-sync-btn';
   syncEarlier.textContent = '[ ←';
-  syncEarlier.title = 'Lyrics earlier ([)';
+  syncEarlier.title = 'Adelantar la letra ([)';
   syncEarlier.addEventListener('click', () => nudgeSync(-SYNC_NUDGE_MS));
 
   const syncLater = document.createElement('button');
   syncLater.className = 'lvx-sync-btn';
   syncLater.textContent = '→ ]';
-  syncLater.title = 'Lyrics later (])';
+  syncLater.title = 'Atrasar la letra (])';
   syncLater.addEventListener('click', () => nudgeSync(SYNC_NUDGE_MS));
 
   const quickSyncButton = document.createElement('button');
   quickSyncButton.className = 'lvx-quick-sync-btn';
-  quickSyncButton.textContent = '⟳ SYNC';
-  quickSyncButton.title = 'Auto Sync: reset manual timing and recalibrate this song';
+  quickSyncButton.textContent = '⟳ SINCRO';
+  quickSyncButton.title = 'Sincronía automática: borra el ajuste manual y recalibra este tema';
   quickSyncButton.addEventListener('click', () => quickSyncLyrics());
 
   const helpButton = document.createElement('button');
   helpButton.className = 'lvx-help-btn';
   helpButton.textContent = '?';
-  helpButton.title = 'Keyboard shortcuts (? or H)';
+  helpButton.title = 'Atajos de teclado (? o H)';
   helpButton.addEventListener('click', () => toggleShortcutsPanel());
 
   const windowButton = document.createElement('button');
   windowButton.className = 'lvx-window-btn';
-  windowButton.textContent = '⧉ WINDOW';
-  windowButton.title = 'Open lyrics in a floating window for a second screen (W)';
+  windowButton.textContent = '⧉ VENTANA';
+  windowButton.title = 'Abrir la letra en una ventana flotante para la TV o segunda pantalla (W)';
   windowButton.addEventListener('click', () => openLyricsWindow());
 
   const qualityButton = document.createElement('button');
   qualityButton.className = 'lvx-quality-btn';
   qualityButton.hidden = true;
-  qualityButton.title = 'Karaoke check for this track. Click to mark it verified / broken (K)';
+  qualityButton.title = 'Control de karaoke de este tema. Clic para marcarlo verificado / malo (K)';
   qualityButton.addEventListener('click', () => cycleQualityMark());
 
   /* Second-screen controls: shown only while the lyrics window is open, so
@@ -205,11 +205,11 @@
   remoteLabel.textContent = 'TV';
   remoteControls.append(
     remoteLabel,
-    makeRemoteBtn('STYLE', 'Switch the TV between the plugin theme and the karaoke view', 'mode'),
-    makeRemoteBtn('A−', 'Smaller text on the TV', 'smaller'),
-    makeRemoteBtn('A+', 'Bigger text on the TV', 'bigger'),
-    makeRemoteBtn('⛶', 'Fullscreen on/off on the TV', 'fullscreen'),
-    makeRemoteBtn('✕ TV', 'Close the lyrics window on the TV', 'close')
+    makeRemoteBtn('VISTA', 'Alterna la TV entre el estilo del plugin y la vista karaoke', 'mode'),
+    makeRemoteBtn('A−', 'Letra más chica en la TV', 'smaller'),
+    makeRemoteBtn('A+', 'Letra más grande en la TV', 'bigger'),
+    makeRemoteBtn('⛶', 'Pantalla completa sí/no en la TV', 'fullscreen'),
+    makeRemoteBtn('✕ TV', 'Cerrar la ventana de letra en la TV', 'close')
   );
   const logoInput = document.createElement('input');
   logoInput.type = 'file';
@@ -223,12 +223,12 @@
   const logoBtn = document.createElement('button');
   logoBtn.className = 'lvx-remote-btn';
   logoBtn.textContent = 'LOGO';
-  logoBtn.title = 'Load the bar logo (PNG with transparent background works best) for MUSIC mode';
+  logoBtn.title = 'Cargar el logo del bar para el modo MÚSICA (mejor PNG con fondo transparente)';
   logoBtn.addEventListener('click', () => logoInput.click());
   const logoResetBtn = document.createElement('button');
   logoResetBtn.className = 'lvx-remote-btn';
   logoResetBtn.textContent = '↺';
-  logoResetBtn.title = 'Back to the built-in Korotey logos (rotating)';
+  logoResetBtn.title = 'Volver a los logos de Korotey incluidos (rotando)';
   logoResetBtn.addEventListener('click', () => {
     try { chrome.storage.local.remove('lvxBarLogo'); } catch (_) {}
     setHud('MUSIC mode: built-in Korotey logos');
@@ -271,11 +271,11 @@
     return b;
   };
   localControls.append(
-    makeLocalBtn('A−', 'Smaller text (-)', () => setFontScale(state.fontScale - 0.1)),
-    makeLocalBtn('A+', 'Bigger text (+)', () => setFontScale(state.fontScale + 0.1)),
-    makeLocalBtn('SEE-THRU', 'See-through mode (B)', () => toggleLiteMode())
+    makeLocalBtn('A−', 'Letra más chica (-)', () => setFontScale(state.fontScale - 0.1)),
+    makeLocalBtn('A+', 'Letra más grande (+)', () => setFontScale(state.fontScale + 0.1)),
+    makeLocalBtn('TRANSP.', 'Modo transparente (B)', () => toggleLiteMode())
   );
-  const lyricsHereBtn = makeLocalBtn('👁 LYRICS HERE', 'Also show the lyrics over this page (darkens it). Off = page stays clear', () => setLyricsHere(!state.lyricsHere));
+  const lyricsHereBtn = makeLocalBtn('👁 LETRA ACÁ', 'Mostrar también la letra sobre esta página (la oscurece). Apagado = la página queda clara', () => setLyricsHere(!state.lyricsHere));
   localControls.prepend(lyricsHereBtn);
 
   function setLyricsHere(on, persist = true) {
@@ -293,7 +293,7 @@
   vocalControls.className = 'lvx-vocal-controls';
   const vocalLabel = document.createElement('span');
   vocalLabel.className = 'lvx-vocal-label';
-  vocalLabel.textContent = 'VOICE ORIGINAL';
+  vocalLabel.textContent = 'VOZ ORIGINAL';
   /* The singer keeps hearing the original voice as a guide: the slider is an
      attenuation in dB (0 = original, max -24 dB), never a full removal. */
   const VOCAL_MAX_DB = 24;
@@ -305,20 +305,20 @@
   vocalSlider.step = '1';
   vocalSlider.value = '0';
   vocalSlider.className = 'lvx-vocal-slider';
-  vocalSlider.title = 'How much quieter the lead voice plays (0 dB = original song)';
+  vocalSlider.title = 'Cuánto se baja la voz principal (0 dB = tema original)';
   const vocalPresets = [0, 6, 9, 12].map((v) => {
     const b = document.createElement('button');
     b.className = 'lvx-vocal-preset';
-    b.textContent = v === 0 ? 'OFF' : `−${v} dB`;
-    b.title = v === 0 ? 'Original voice'
-      : v === 6 ? 'Guide voice, clearly audible'
-      : v === 9 ? 'Guide voice, the singer stands out (recommended)'
-      : 'Faint guide voice';
+    b.textContent = v === 0 ? 'NO' : `−${v} dB`;
+    b.title = v === 0 ? 'Voz original'
+      : v === 6 ? 'Voz guía, se escucha clara'
+      : v === 9 ? 'Voz guía, se destaca el cantante (recomendado)'
+      : 'Voz guía suave';
     b.addEventListener('click', () => { vocalSlider.value = String(v); applyVocalAmount(); });
     return b;
   });
   const vocalDb = () => Math.max(0, Math.min(VOCAL_MAX_DB, Number(vocalSlider.value) || 0));
-  const vocalText = () => (vocalDb() > 0 ? `VOICE −${vocalDb()} dB` : 'VOICE ORIGINAL');
+  const vocalText = () => (vocalDb() > 0 ? `VOZ −${vocalDb()} dB` : 'VOZ ORIGINAL');
   /* DIRECT = filters, no delay, no "watery" sound; SPECTRAL = FFT method,
      more selective but ~90 ms late and can sound metallic. */
   let vocalMode = 'direct';
@@ -326,10 +326,10 @@
   const vocalModeBtn = document.createElement('button');
   vocalModeBtn.className = 'lvx-vocal-preset lvx-vocal-mode';
   const paintVocalMode = () => {
-    vocalModeBtn.textContent = vocalMode === 'direct' ? 'DIRECT' : 'SPECTRAL';
+    vocalModeBtn.textContent = vocalMode === 'direct' ? 'DIRECTO' : 'ESPECTRAL';
     vocalModeBtn.title = vocalMode === 'direct'
-      ? 'Direct: no delay, natural sound; centered snare drops a bit too. Click for SPECTRAL.'
-      : 'Spectral: more selective, ~90 ms delay, can sound metallic. Click for DIRECT.';
+      ? 'Directo: sin demora y sonido natural; el redoblante centrado también baja un poco. Clic para ESPECTRAL.'
+      : 'Espectral: más selectivo, ~90 ms de demora, puede sonar metálico. Clic para DIRECTO.';
   };
   paintVocalMode();
   if (Vocals && Vocals.setMode) Vocals.setMode(vocalMode);
@@ -354,13 +354,14 @@
     vocalSlider.disabled = music;
     vocalPresets.forEach((b) => { b.disabled = music; });
     vocalModeBtn.disabled = music;
+    if (!music && state.active && state.lines.length) windowBridgeBroadcast(windowTrackPayload());
     windowBridgeBroadcast({ type: 'screen', screen: music ? 'logo' : 'lyrics' });
     if (Vocals && vocalSupported) {
       // MUSIC = original song; KARAOKE = back to the voice level chosen for singing
       Vocals.setAmount(music ? 0 : dbToAmount(vocalDb()), getMedia());
     }
-    vocalLabel.textContent = music ? 'VOICE ORIGINAL' : vocalText();
-    setHud(music ? 'MUSIC: original song, logo on the TV' : 'KARAOKE: lyrics on, voice reduced as set');
+    vocalLabel.textContent = music ? 'VOZ ORIGINAL' : vocalText();
+    setHud(music ? 'MÚSICA: tema original, escena en la TV' : 'KARAOKE: letra en pantalla, voz al nivel elegido');
     state.currentIndex = -999;
   }
 
@@ -371,9 +372,9 @@
     vocalControls.classList.toggle('lvx-vocal-on', db > 0);
     if (!Vocals) return;
     const ok = await Vocals.setAmount(dbToAmount(db), getMedia());
-    if (!ok && db > 0) setHud('Voice reducer could not start on this player', true);
-    else if (db > 0) setHud(vocalMode === 'direct' ? `Guide voice −${db} dB · direct, no delay` : `Guide voice −${db} dB · spectral, lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
-    else setHud('Original voice');
+    if (!ok && db > 0) setHud('El reductor de voz no pudo arrancar en este reproductor', true);
+    else if (db > 0) setHud(vocalMode === 'direct' ? `Voz guía −${db} dB · directo, sin demora` : `Voz guía −${db} dB · espectral, letra atrasada ${Math.round(Vocals.latencyMs)} ms para coincidir`);
+    else setHud('Voz original');
     state.currentIndex = -999;
   }
 
@@ -394,12 +395,12 @@
   const karaokeBtn = document.createElement('button');
   karaokeBtn.className = 'lvx-mode-btn lvx-mode-karaoke';
   karaokeBtn.textContent = '🎤 KARAOKE';
-  karaokeBtn.title = 'Someone is singing: show lyrics and reduce the voice';
+  karaokeBtn.title = 'Alguien canta: muestra la letra y baja la voz';
   karaokeBtn.addEventListener('click', () => setScreenMode('karaoke'));
   const musicBtn = document.createElement('button');
   musicBtn.className = 'lvx-mode-btn lvx-mode-music';
-  musicBtn.textContent = '♪ MUSIC';
-  musicBtn.title = 'Break / next singer: original song, no lyrics, logo on the TV';
+  musicBtn.textContent = '♪ MÚSICA';
+  musicBtn.title = 'Pausa / próximo cantante: tema original, sin letra, escena en la TV';
   musicBtn.addEventListener('click', () => setScreenMode('music'));
   modeSwitch.append(karaokeBtn, musicBtn);
   karaokeBtn.classList.add('lvx-mode-active');
@@ -409,11 +410,11 @@
   const dragHandle = document.createElement('span');
   dragHandle.className = 'lvx-drag';
   dragHandle.textContent = '⠿';
-  dragHandle.title = 'Drag to move the panel';
+  dragHandle.title = 'Arrastrar para mover el panel';
   const minButton = document.createElement('button');
   minButton.className = 'lvx-min-btn';
   minButton.textContent = '▾';
-  minButton.title = 'Minimize / expand the panel';
+  minButton.title = 'Achicar / agrandar el panel';
   minButton.addEventListener('click', () => {
     const min = !dock.classList.contains('lvx-dock-min');
     dock.classList.toggle('lvx-dock-min', min);
@@ -446,45 +447,45 @@
   shortcutsPanel.className = 'lvx-shortcuts-panel';
   shortcutsPanel.innerHTML = [
     '<div class="lvx-shortcuts-header">',
-    '  <span class="lvx-shortcuts-title">KEYBOARD SHORTCUTS</span>',
+    '  <span class="lvx-shortcuts-title">ATAJOS DE TECLADO</span>',
     '  <button class="lvx-shortcuts-close">✕</button>',
     '</div>',
     '<div class="lvx-shortcuts-grid">',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">T</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">Shift+T</span>',
-    '    <span class="lvx-shortcut-desc">Cycle themes forward / backward</span>',
+    '    <span class="lvx-shortcut-desc">Cambiar estilo adelante / atrás</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">[</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">]</span>',
-    '    <span class="lvx-shortcut-desc">Nudge sync earlier / later</span>',
+    '    <span class="lvx-shortcut-desc">Adelantar / atrasar la letra</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">⟳ SYNC</span>',
-    '    <span class="lvx-shortcut-desc">Reset manual sync and auto-calibrate this song</span>',
+    '    <span class="lvx-shortcut-desc">Borrar el ajuste manual y recalibrar este tema</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">+</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">−</span>',
-    '    <span class="lvx-shortcut-desc">Increase / decrease text size</span>',
+    '    <span class="lvx-shortcut-desc">Agrandar / achicar la letra</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">B</span>',
-    '    <span class="lvx-shortcut-desc">Toggle see-through mode</span>',
+    '    <span class="lvx-shortcut-desc">Modo transparente sí/no</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">K</span>',
-    '    <span class="lvx-shortcut-desc">Mark this track: verified → broken → automatic</span>',
+    '    <span class="lvx-shortcut-desc">Marcar este tema: verificado → malo → automático</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">W</span>',
-    '    <span class="lvx-shortcut-desc">Open lyrics in a floating window (second screen)</span>',
+    '    <span class="lvx-shortcut-desc">Abrir la letra en ventana flotante (TV)</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">Esc</span>',
-    '    <span class="lvx-shortcut-desc">Close the visualizer</span>',
+    '    <span class="lvx-shortcut-desc">Cerrar LyricVibe</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">?</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">H</span>',
-    '    <span class="lvx-shortcut-desc">Show / hide this panel</span>',
+    '    <span class="lvx-shortcut-desc">Mostrar / ocultar este panel</span>',
     '  </div>',
     '</div>',
     '<div class="lvx-shortcuts-footer">Sync offsets are remembered per song</div>',
@@ -760,7 +761,7 @@
       preview.textContent = '';
       root.classList.add('lvx-active');
       setHud(`${errorMsg}  ·  Will retry on next track`, true, true);
-      setQuality({ level: 'bad', label: 'NO LYRICS', reasons: [errorMsg], auto: null, mark: '' });
+      setQuality({ level: 'bad', label: 'SIN LETRA', reasons: [errorMsg], auto: null, mark: '' });
       windowBridgeStatus(errorMsg);
     }
 
@@ -788,7 +789,7 @@
       if (message.canRetry) {
         const retryBtn = document.createElement('button');
         retryBtn.className = 'lvx-retry-btn';
-        retryBtn.textContent = '↻ TRY AGAIN';
+        retryBtn.textContent = '↻ REINTENTAR';
         retryBtn.addEventListener('click', () => {
           try { chrome.runtime?.sendMessage({ type: 'LV_RETRY' }).catch(() => {}); } catch (_) {}
           stage.textContent = '';
@@ -858,12 +859,20 @@
     if (state.quality) windowBridgeSend(port, { type: 'quality', quality: state.quality });
     windowBridgeSend(port, { type: 'screen', screen: state.screenMode === 'music' ? 'logo' : 'lyrics' });
     if (state.artworkUrl) windowBridgeSend(port, { type: 'art', url: state.artworkUrl });
+    // The window asks for everything again when it notices it fell out of step
+    port.onMessage.addListener((msg) => {
+      if (!msg || msg.type !== 'resync') return;
+      if (state.active && state.lines.length) windowBridgeSend(port, windowTrackPayload());
+      if (state.quality) windowBridgeSend(port, { type: 'quality', quality: state.quality });
+      windowBridgeSend(port, { type: 'screen', screen: state.screenMode === 'music' ? 'logo' : 'lyrics' });
+    });
     startWindowClock();
   });
 
   function windowTrackPayload() {
     return {
       type: 'track',
+      key: state.trackKey || state.trackTitle || '',
       title: state.trackTitle,
       source: state.lyricSource,
       durationMs: state.trackDurationMs,
@@ -904,7 +913,10 @@
         lyricMs: mediaMs - state.syncOffsetMs,
         mediaMs,
         paused: isPlaybackPaused(),
-        rate: state.playbackRate || 1
+        rate: state.playbackRate || 1,
+        n: state.lines.length,
+        key: state.trackKey || state.trackTitle || '',
+        screen: state.screenMode === 'music' ? 'logo' : 'lyrics'
       });
     }, 200);
   }
@@ -968,7 +980,7 @@
      also pre-checks upcoming playlist tracks). */
   const Quality = window.LyricVibeQuality || null;
   function assessLyricQuality(payload) {
-    if (!Quality) return { level: 'warn', label: 'CHECK SYNC', reasons: ['Karaoke check unavailable'] };
+    if (!Quality) return { level: 'warn', label: 'REVISAR SINCRO', reasons: ['Control de karaoke no disponible'] };
     return Quality.assess(payload, { isYouTube: location.hostname.includes('youtube.com') });
   }
 
@@ -987,7 +999,7 @@
     qualityButton.hidden = false;
     qualityButton.textContent = `${quality.level === 'good' ? '●' : quality.level === 'warn' ? '▲' : '✕'} ${quality.label}`;
     qualityButton.dataset.level = quality.level;
-    qualityButton.title = `${quality.reasons.join(' · ')}\nClick to mark verified / broken / automatic (K)`;
+    qualityButton.title = `${quality.reasons.join(' · ')}\nClic para marcar verificado / malo / automático (K)`;
     windowBridgeBroadcast({ type: 'quality', quality });
   }
 
@@ -1082,7 +1094,7 @@
     upNext.hidden = false;
     const head = document.createElement('div');
     head.className = 'lvx-upnext-head';
-    head.textContent = 'UP NEXT · KARAOKE CHECK';
+    head.textContent = 'PRÓXIMOS · CONTROL KARAOKE';
     upNext.appendChild(head);
     state.upcoming.forEach((it) => {
       const row = document.createElement('div');
@@ -3096,7 +3108,7 @@
     hud.classList.toggle('lvx-warning', isWarning && !isError);
     hud.classList.remove('lvx-dim');
     if (isWarning && !isError) {
-      hudLabel.textContent = 'LYRICVIBE WARNING';
+      hudLabel.textContent = 'LYRICVIBE AVISO';
     } else {
       hudLabel.textContent = isError ? 'LYRICVIBE ERROR' : 'LYRICVIBE';
     }

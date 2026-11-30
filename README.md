@@ -90,7 +90,7 @@ The toolbar is a floating panel: drag it by **⠿**, minimize it with **▾** (o
 
 ### Voice reducer (YouTube Music / YouTube)
 
-In the toolbar, **VOICE** lowers the original lead voice so it stays as a guide for the singer while their own voice stands out (slider from 0 to −24 dB, or OFF / −6 dB / −9 dB / −12 dB; −9 dB is the recommended guide level). It never removes the voice completely and always uses the original track, not a karaoke version. Two methods, switched with the dashed button next to the levels (the choice is remembered): **DIRECT** (default) splits the song into middle and sides and turns the voice band of the middle down with two filters. It adds no delay and has no metallic or watery sound; the cost is that anything centered in the voice range (snare, centered keys) goes down by the same amount, and instruments panned hard to one side lose about 3 dB in that range. **SPECTRAL** analyses the song in 43 ms windows and only lowers what is clearly centered, so it is more selective, but adds ≈90 ms (compensated in the lyrics) and can sound metallic. Both run in the tab and the sound keeps coming out of the laptop. It does not work on Spotify (protected audio).
+In the toolbar, **VOICE** lowers the original lead voice so it stays as a guide for the singer while their own voice stands out (slider from 0 to −24 dB, or OFF / −6 dB / −9 dB / −12 dB; −9 dB is the recommended guide level). It never removes the voice completely and always uses the original track, not a karaoke version. The panel buttons and tooltips are in Spanish (VOZ, NO, DIRECTO / ESPECTRAL, MÚSICA, VENTANA, VISTA…). Two methods, switched with the dashed button next to the levels (the choice is remembered): **DIRECTO** (default) splits the song into middle and sides and turns the voice band of the middle down with two filters. It adds no delay and has no metallic or watery sound; the cost is that anything centered in the voice range (snare, centered keys) goes down by the same amount, and instruments panned hard to one side lose about 3 dB in that range. **ESPECTRAL** analyses the song in 43 ms windows and only lowers what is clearly centered, so it is more selective, but adds ≈90 ms (compensated in the lyrics) and can sound metallic. Both run in the tab and the sound keeps coming out of the laptop. It does not work on Spotify (protected audio).
 
 ### Playlists
 
@@ -138,3 +138,8 @@ YouTube Music > SoundCloud > Spotify (Spotify doesn't expose a proper audio elem
 ---
 
 MIT licensed · Lyrics from [LRCLIB](https://lrclib.net)
+
+
+### Floating window self-repair
+
+The music tab tells the floating window which song and screen it should be showing every 200 ms. If the window falls out of step (another song, no lines, a stale MUSIC screen, or a blank stage while a line should be up for more than 1.5 s), it rebuilds the lyrics by itself and asks the tab for everything again, the same way a seek used to fix it.

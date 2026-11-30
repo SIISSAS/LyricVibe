@@ -46,7 +46,11 @@ window.__LVX_REMOTE = true;
     port: null,
     reconnectTimer: 0,
     mode: 'theme',
-    lastPayload: null
+    lastPayload: null,
+    trackKey: '',
+    screen: 'lyrics',
+    lastResync: 0,
+    blankSince: 0
   };
 
   const overlay = () => window.__lyricVibeOverlay || null;
@@ -84,6 +88,8 @@ window.__LVX_REMOTE = true;
   function onMessage(message) {
     if (!message || !message.type) return;
     if (message.type === 'track') {
+      state.trackKey = message.key || '';
+      state.blankSince = 0;
       state.lines = Array.isArray(message.lines) ? message.lines : [];
       state.durationMs = Number(message.durationMs) || 0;
       state.renderedIndex = -2;
@@ -110,6 +116,7 @@ window.__LVX_REMOTE = true;
         rate: Number(message.rate) || 1,
         at: performance.now()
       };
+      checkInStep(message);
     } else if (message.type === 'screen') {
       setScreen(message.screen);
     } else if (message.type === 'control') {
@@ -247,8 +254,55 @@ window.__LVX_REMOTE = true;
     document.body.classList.toggle('lw-has-status', Boolean(text));
   }
 
+  /* Self-heal: the clock carries what the tab is showing. If this window has
+     another song, no lines, a stale screen, or a blank stage while a line
+     should be up, ask the tab for everything again (like a seek used to). */
+  function requestResync() {
+    const now = performance.now();
+    if (!state.port || now - state.lastResync < 3000) return;
+    state.lastResync = now;
+    window.__lvxResyncs = (window.__lvxResyncs || 0) + 1;
+    try { state.port.postMessage({ type: 'resync' }); } catch (_) {}
+  }
+
+  function checkInStep(message) {
+    const n = Number(message.n) || 0;
+    if (message.screen && message.screen !== state.screen) { setScreen(message.screen); }
+    if (n > 0 && (n !== state.lines.length || (message.key || '') !== state.trackKey ||
+        document.body.classList.contains('lw-has-status'))) {
+      requestResync();
+      return;
+    }
+    if (state.mode !== 'theme' || state.screen === 'logo' || !state.lines.length || message.paused) {
+      state.blankSince = 0;
+      return;
+    }
+    // A line should be on screen right now (well inside its start)
+    const ms = nowLyricMs();
+    const i = findIndex(ms);
+    const line = state.lines[i];
+    const shouldShow = line && ms - line.time > 400 && ms < lineEnd(line);
+    const rootEl = document.getElementById('lvx-root');
+    const stage = rootEl && rootEl.querySelector('.lvx-stage');
+    const visible = rootEl && getComputedStyle(rootEl).display !== 'none' && stage && stage.textContent.trim();
+    if (visible) { state.blankSince = 0; return; }
+    if (!shouldShow) return; // a gap between lines: blank is normal, keep counting only while a line is due
+    if (!state.blankSince) { state.blankSince = performance.now(); return; }
+    if (performance.now() - state.blankSince > 1500) {
+      state.blankSince = 0;
+      window.__lvxHeals = (window.__lvxHeals || 0) + 1;
+      setScreen(state.screen); // re-apply the screen classes too
+      const ov = overlay();
+      if (ov && state.lastPayload) {
+        try { ov.clear(); ov.startTrack(state.lastPayload); } catch (_) {}
+      }
+      requestResync();
+    }
+  }
+
   /* 'lyrics' (someone is singing) or 'logo' (music between singers) */
   function setScreen(screen) {
+    state.screen = screen === 'logo' ? 'logo' : 'lyrics';
     const logo = screen === 'logo';
     document.body.classList.toggle('lw-screen-logo', logo);
     document.documentElement.classList.toggle('lw-screen-logo', logo); // the lyrics renderer lives outside <body>

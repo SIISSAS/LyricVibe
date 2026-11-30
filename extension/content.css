@@ -2361,7 +2361,7 @@
 
 /* ── Stable panel layout: nothing moves when a label or the status text changes ── */
 #lvx-root .lvx-hud-label { min-width: 10.5em; }
-#lvx-root .lvx-quality-btn { min-width: 9.5em; text-align: center; }
+#lvx-root .lvx-quality-btn { min-width: 11em; text-align: center; }
 #lvx-root .lvx-vocal-label { min-width: 106px; }
 #lvx-root .lvx-vocal-preset { min-width: 46px; text-align: center; }
 #lvx-root .lvx-hud-text {
@@ -2369,4 +2369,4 @@
   flex: 1 0 100%;
   min-height: 1.2em;
 }
-#lvx-root .lvx-vocal-mode { min-width: 84px; border-style: dashed; }
+#lvx-root .lvx-vocal-mode { min-width: 92px; border-style: dashed; }
