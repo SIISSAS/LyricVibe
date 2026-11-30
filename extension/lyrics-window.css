@@ -231,22 +231,26 @@ body.lw-has-status .lw-stage { visibility: hidden; }
   position: fixed;
   inset: 0;
   z-index: 30;
-  background: #05040a;
+  background: #f7f7f7;
   display: none;
 }
 body.lw-screen-logo .lw-logo { display: block; }
 body.lw-screen-logo { cursor: none; }
 .lw-logo-canvas { position: absolute; inset: 0; }
 .lw-nowplaying {
+  /* top-left corner: the bottom is the blinking sign of the MUSIC scene */
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 5vh;
+  left: 3vw;
+  top: 3vh;
   z-index: 2;
-  text-align: center;
-  font-size: max(14px, 2.4vmin);
+  max-width: 45vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: max(13px, 2vmin);
   font-weight: 700;
-  letter-spacing: 0.08em;
-  color: rgba(244, 241, 255, 0.55);
+  letter-spacing: 0.06em;
+  color: #aaaaaa;
+  mix-blend-mode: difference;   /* reads on the light day and the dark night scene */
 }
 html.lw-screen-logo #lvx-root { display: none !important; }
