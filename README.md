@@ -60,15 +60,35 @@ Or manually from source:
 | `+` / `-` | Make text bigger or smaller |
 | `B` | See-through mode |
 | `W` | Open lyrics in a floating window (second screen) |
+| `K` | Mark track as verified / broken for karaoke |
 | `Esc` | Close it |
 
 (Also shown in-app via the help button — press it anytime to see this without leaving the tab.)
 
 ---
 
-## Floating window / second screen
+## Karaoke mode: floating window / second screen
 
-Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window. Drag it to a second monitor, TV or projector and press `F` (or double-click) for fullscreen. It shows karaoke-style lyrics: previous line, the current line filling word by word, the next two lines, and a 3-dot countdown after long instrumental breaks. `+` / `-` change the text size. The window remembers where you left it, so it reopens on the same screen.
+Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
+
+- **Second screen connected (HDMI, TV, projector):** the window opens on it, fullscreen, automatically. If you plug the screen in later, the window moves there by itself.
+- **Laptop screen stays free:** while the window is open, the lyrics overlay in the music tab is hidden, so YouTube Music / Spotify / SoundCloud controls and the LyricVibe toolbar stay usable.
+- **Karaoke view:** previous line, current line filling word by word, the next two lines, a 3-dot countdown after long instrumental breaks, and the song's cover art blurred and darkened behind the text for contrast.
+- `F` (or double-click) toggles fullscreen, `+` / `-` change the text size.
+
+### Karaoke check
+
+Each track gets a badge, in the toolbar and on the lyrics window:
+
+| Badge | Meaning |
+|---|---|
+| ● **KARAOKE OK** | Synced lyrics that match this song |
+| ▲ **CHECK SYNC** | Probably fine, but the length or version differs (e.g. music video intro) |
+| ✕ **NOT SINGABLE** | No timing, no lyrics, instrumental, or a different version of the song |
+
+Press `K` (or click the badge) to mark a track **VERIFIED** or **MARKED BROKEN** after trying it; the mark is remembered and shows next time the track plays.
+
+### Audio
 
 The window never plays sound: audio keeps coming from the music tab, through whatever output your operating system uses. If your computer switches audio to the HDMI screen when you plug it in, set your speakers/headphones as the output (Windows: Settings → System → Sound → Output; macOS: System Settings → Sound → Output).
 
@@ -84,7 +104,7 @@ The window never plays sound: audio keeps coming from the music tab, through wha
 
 Fully client-side — no server, no backend. The extension reads the song title and artist from the page, looks up synced lyrics from [LRCLIB](https://lrclib.net), and renders them directly in the tab. The only thing that ever leaves your browser is the song title and artist name (to fetch lyrics). No audio is recorded, no browsing history is collected.
 
-Permissions used: `activeTab`, `scripting`, `storage` — nothing else.
+Permissions used: `activeTab`, `scripting`, `storage`, `system.display` (to find the second screen) — nothing else.
 
 ---
 

@@ -393,6 +393,40 @@ async function findLyricsWindow(tabId) {
   }
 }
 
+/* Second screen = an enabled, non-mirrored display that is not the primary one. */
+async function getExternalDisplays() {
+  try {
+    const displays = await chrome.system.display.getInfo();
+    return displays.filter((d) => !d.isPrimary && d.isEnabled !== false && !d.mirroringSourceId);
+  } catch (_) {
+    return [];
+  }
+}
+
+function displayContains(display, bounds) {
+  if (!display || !bounds) return false;
+  const cx = bounds.left + bounds.width / 2;
+  const cy = bounds.top + bounds.height / 2;
+  const b = display.bounds;
+  return cx >= b.left && cx < b.left + b.width && cy >= b.top && cy < b.top + b.height;
+}
+
+/* Put a window fullscreen on the given display (move first, then fullscreen:
+   Chrome fullscreens a window on the display it currently sits on). */
+async function sendWindowToDisplay(windowId, display) {
+  const area = display.workArea || display.bounds;
+  try {
+    await chrome.windows.update(windowId, { state: 'normal' });
+    await chrome.windows.update(windowId, {
+      left: area.left + 40,
+      top: area.top + 40,
+      width: Math.min(960, area.width - 80),
+      height: Math.min(540, area.height - 80)
+    });
+    await chrome.windows.update(windowId, { state: 'fullscreen' });
+  } catch (_) {}
+}
+
 async function openLyricsWindow(tabId) {
   const existing = await findLyricsWindow(tabId);
   if (existing) {
@@ -407,19 +441,34 @@ async function openLyricsWindow(tabId) {
     const stored = await chrome.storage.local.get(WINDOW_BOUNDS_KEY);
     bounds = stored && stored[WINDOW_BOUNDS_KEY];
   } catch (_) {}
+  const validBounds = bounds && [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite);
+
+  // With a second screen connected, the lyrics go there, fullscreen, and the
+  // laptop screen stays free for the player. Prefer the screen used last time.
+  const externals = await getExternalDisplays();
+  const target = externals.find((d) => validBounds && displayContains(d, bounds)) || externals[0] || null;
 
   const options = {
     url: chrome.runtime.getURL(`${WINDOW_PAGE}?tab=${tabId}`),
     type: 'popup',
     width: 960,
     height: 540,
-    focused: true
+    focused: false
   };
-  if (bounds && [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite)) {
+  if (target) {
+    const area = target.workArea || target.bounds;
+    options.left = area.left + 40;
+    options.top = area.top + 40;
+    options.width = Math.min(960, area.width - 80);
+    options.height = Math.min(540, area.height - 80);
+  } else if (validBounds) {
     options.left = Math.round(bounds.left);
     options.top = Math.round(bounds.top);
     options.width = Math.max(320, Math.round(bounds.width));
     options.height = Math.max(200, Math.round(bounds.height));
+    options.focused = true;
+  } else {
+    options.focused = true;
   }
 
   let created = null;
@@ -437,8 +486,25 @@ async function openLyricsWindow(tabId) {
     const map = await getWindowMap();
     map[tabId] = created.id;
     await setWindowMap(map);
+    if (target) await sendWindowToDisplay(created.id, target);
   }
 }
+
+/* HDMI plugged in while the lyrics window is open: move it there, fullscreen. */
+try {
+  chrome.system.display.onDisplayChanged.addListener(async () => {
+    const externals = await getExternalDisplays();
+    if (!externals.length) return;
+    const map = await getWindowMap();
+    for (const windowId of Object.values(map)) {
+      try {
+        const win = await chrome.windows.get(windowId);
+        const onExternal = externals.some((d) => displayContains(d, win));
+        if (!onExternal || win.state !== 'fullscreen') await sendWindowToDisplay(windowId, externals[0]);
+      } catch (_) {}
+    }
+  });
+} catch (_) {}
 
 async function closeLyricsWindowsFor(tabId) {
   const win = await findLyricsWindow(tabId);

@@ -1,13 +1,14 @@
 {
   "manifest_version": 3,
-  "name": "LyricVibe \u2014 Kinetic Lyrics Overlay",
-  "version": "0.5.0",
-  "description": "Overlay synced kinetic lyrics on any music tab \u2014 YouTube Music, Spotify, SoundCloud, and more.",
+  "name": "LyricVibe — Kinetic Lyrics Overlay",
+  "version": "0.6.0",
+  "description": "Overlay synced kinetic lyrics on any music tab — YouTube Music, Spotify, SoundCloud, and more.",
   "minimum_chrome_version": "116",
   "permissions": [
     "activeTab",
     "scripting",
-    "storage"
+    "storage",
+    "system.display"
   ],
   "host_permissions": [
     "https://lrclib.net/*",

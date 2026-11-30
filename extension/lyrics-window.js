@@ -23,7 +23,12 @@
     status: document.getElementById('lw-status'),
     countdown: document.getElementById('lw-countdown'),
     dots: [...document.querySelectorAll('#lw-countdown i')],
-    progress: document.getElementById('lw-progress')
+    progress: document.getElementById('lw-progress'),
+    bg: document.getElementById('lw-bg'),
+    cover: document.getElementById('lw-cover'),
+    quality: document.getElementById('lw-quality'),
+    qualityLabel: document.getElementById('lw-quality-label'),
+    qualityReason: document.getElementById('lw-quality-reason')
   };
 
   const state = {
@@ -76,6 +81,12 @@
       el.title.textContent = message.title || '';
       document.title = message.title ? `${message.title} — LyricVibe` : 'LyricVibe — Lyrics';
       showStatus(state.lines.length ? '' : 'No lyrics for this song');
+      if (message.artworkUrl) setArtwork(message.artworkUrl);
+      setQuality(message.quality || null);
+    } else if (message.type === 'art') {
+      setArtwork(message.url);
+    } else if (message.type === 'quality') {
+      setQuality(message.quality || null);
     } else if (message.type === 'clock') {
       state.clock = {
         lyricMs: Number(message.lyricMs) || 0,
@@ -208,6 +219,34 @@
     el.status.textContent = text || '';
   }
 
+  /* ── Cover art background ── */
+  let artUrl = '';
+  function setArtwork(url) {
+    if (!url || url === artUrl) return;
+    const img = new Image();
+    img.onload = () => {
+      artUrl = url;
+      el.bg.style.backgroundImage = `url("${url.replace(/"/g, '%22')}")`;
+      el.bg.classList.add('lw-has-art');
+      el.cover.src = url;
+      el.cover.hidden = false;
+    };
+    img.src = url;
+  }
+
+  /* ── Karaoke check badge ── */
+  function setQuality(q) {
+    if (!q || !q.level) {
+      el.quality.hidden = true;
+      return;
+    }
+    el.quality.hidden = false;
+    el.quality.dataset.level = q.level;
+    el.qualityLabel.textContent = q.label || '';
+    el.qualityReason.textContent = Array.isArray(q.reasons) ? q.reasons.join(' · ') : '';
+    el.quality.title = el.qualityReason.textContent;
+  }
+
   /* ── Controls ── */
   function setScale(value, persist = true) {
     state.scale = Math.min(2, Math.max(0.5, Math.round(value * 10) / 10));
@@ -217,10 +256,14 @@
     }
   }
 
+  // Window-level fullscreen (same as F11): fills the screen the window is on.
   function toggleFullscreen() {
-    if (document.fullscreenElement) {
-      document.exitFullscreen().catch(() => {});
-    } else {
+    try {
+      chrome.windows.getCurrent((win) => {
+        if (!win) return;
+        chrome.windows.update(win.id, { state: win.state === 'fullscreen' ? 'normal' : 'fullscreen' });
+      });
+    } catch (_) {
       document.documentElement.requestFullscreen().catch(() => {});
     }
   }
@@ -250,12 +293,14 @@
   let lastBounds = '';
   function saveBounds() {
     if (document.fullscreenElement) return;
-    const bounds = {
-      left: window.screenX,
-      top: window.screenY,
-      width: window.outerWidth,
-      height: window.outerHeight
-    };
+    try {
+      chrome.windows.getCurrent((win) => {
+        if (!win || win.state !== 'normal') return;
+        storeBounds({ left: win.left, top: win.top, width: win.width, height: win.height });
+      });
+    } catch (_) {}
+  }
+  function storeBounds(bounds) {
     const key = JSON.stringify(bounds);
     if (key === lastBounds) return;
     lastBounds = key;

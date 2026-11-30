@@ -87,7 +87,9 @@
     trackKey: '',              // cache key for per-song offset memory
     trackDurationMs: 0,        // for the progress bar
     offsetWasRestored: false,  // true if offset loaded from per-song memory
-    errorShown: false          // true when error screen is up (observer stays active)
+    errorShown: false,         // true when error screen is up (observer stays active)
+    quality: null,             // { level, label, reasons, auto, mark } — is this track singable?
+    artworkUrl: ''             // cover art of the current track (for the lyrics window)
   };
 
   /* ══════════════════════════════════════
@@ -155,7 +157,13 @@
   windowButton.title = 'Open lyrics in a floating window for a second screen (W)';
   windowButton.addEventListener('click', () => openLyricsWindow());
 
-  hud.append(hudLabel, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton);
+  const qualityButton = document.createElement('button');
+  qualityButton.className = 'lvx-quality-btn';
+  qualityButton.hidden = true;
+  qualityButton.title = 'Karaoke check for this track. Click to mark it verified / broken (K)';
+  qualityButton.addEventListener('click', () => cycleQualityMark());
+
+  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton);
 
   /* Next-line preview (bottom center) */
   const preview = document.createElement('div');
@@ -197,6 +205,10 @@
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">B</span>',
     '    <span class="lvx-shortcut-desc">Toggle see-through mode</span>',
+    '  </div>',
+    '  <div class="lvx-shortcut-row">',
+    '    <span class="lvx-key-badge">K</span>',
+    '    <span class="lvx-shortcut-desc">Mark this track: verified → broken → automatic</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">W</span>',
@@ -275,6 +287,7 @@
       progressFill.style.width = '0%';
       state.errorShown = true; // Ensure observer stays active while status is shown
       setHud(message.text || 'Working...');
+      setQuality(null);
       windowBridgeStatus(message.text || 'Working...');
     }
 
@@ -310,6 +323,7 @@
       preview.textContent = '';
       root.classList.add('lvx-active');
       setHud(`${errorMsg}  ·  Will retry on next track`, true, true);
+      setQuality({ level: 'bad', label: 'NO LYRICS', reasons: [errorMsg], auto: null, mark: '' });
       windowBridgeStatus(errorMsg);
     }
 
@@ -378,19 +392,27 @@
      ══════════════════════════════════════ */
   const windowPorts = new Set();
   let windowClockTimer = 0;
+  let windowClockTicks = 0;
 
   chrome.runtime.onConnect.addListener((port) => {
     if (!port || port.name !== 'lvx-window') return;
     windowPorts.add(port);
+    root.classList.add('lvx-windowed'); // lyrics live on the other screen: free the player here
     port.onDisconnect.addListener(() => {
       windowPorts.delete(port);
-      if (!windowPorts.size) stopWindowClock();
+      if (!windowPorts.size) {
+        stopWindowClock();
+        root.classList.remove('lvx-windowed');
+        state.currentIndex = -999; // redraw the in-tab lyrics
+      }
     });
     if (state.active && state.lines.length) {
       windowBridgeSend(port, windowTrackPayload());
     } else {
       windowBridgeSend(port, { type: 'status', text: state.errorShown ? 'Lyrics not available' : 'Waiting for a song…' });
     }
+    if (state.quality) windowBridgeSend(port, { type: 'quality', quality: state.quality });
+    if (state.artworkUrl) windowBridgeSend(port, { type: 'art', url: state.artworkUrl });
     startWindowClock();
   });
 
@@ -400,6 +422,8 @@
       title: state.trackTitle,
       source: state.lyricSource,
       durationMs: state.trackDurationMs,
+      artworkUrl: state.artworkUrl,
+      quality: state.quality,
       lines: state.lines.map((line) => ({ time: line.time, nextTime: line.nextTime, text: line.text }))
     };
   }
@@ -426,6 +450,7 @@
     if (windowClockTimer) return;
     windowClockTimer = setInterval(() => {
       if (!windowPorts.size) { stopWindowClock(); return; }
+      if ((windowClockTicks++ % 5) === 0) refreshArtwork();
       if (!state.active || !state.lines.length) return;
       const mediaMs = getMediaTimeMs();
       windowBridgeBroadcast({
@@ -441,6 +466,151 @@
   function stopWindowClock() {
     clearInterval(windowClockTimer);
     windowClockTimer = 0;
+  }
+
+  /* ── Cover art (background of the lyrics window) ── */
+  function upscaleArtwork(url) {
+    // YouTube Music / Google thumbnails come as =w60-h60...; ask for a big one
+    return String(url || '').replace(/=w\d+-h\d+[^/]*$/, '=w1200-h1200-l90-rj');
+  }
+
+  function getArtworkUrl() {
+    try {
+      const md = navigator.mediaSession && navigator.mediaSession.metadata;
+      const art = md && md.artwork ? [...md.artwork] : [];
+      if (art.length) {
+        const size = (a) => Math.max(0, ...String(a.sizes || '').split(/\s+/).map((s) => parseInt(s, 10) || 0));
+        art.sort((a, b) => size(b) - size(a));
+        if (art[0].src) return upscaleArtwork(art[0].src);
+      }
+    } catch (_) {}
+    try {
+      const sel = [
+        'ytmusic-player-bar img.image',
+        '[data-testid="now-playing-widget"] img',
+        '[data-testid="cover-art-image"]'
+      ];
+      for (const q of sel) {
+        const img = document.querySelector(q);
+        if (img && img.src && /^https?:/.test(img.src)) return upscaleArtwork(img.src);
+      }
+      const sc = document.querySelector('.playbackSoundBadge__avatar span[style*="background-image"]');
+      const m = sc && sc.style.backgroundImage.match(/url\(["']?(.*?)["']?\)/);
+      if (m) return m[1].replace(/-t\d+x\d+\./, '-t500x500.');
+    } catch (_) {}
+    try {
+      const v = new URL(location.href).searchParams.get('v');
+      if (v && location.hostname.includes('youtube.com')) return `https://i.ytimg.com/vi/${encodeURIComponent(v)}/hqdefault.jpg`;
+    } catch (_) {}
+    const og = document.querySelector('meta[property="og:image"]');
+    return og && og.content ? og.content : '';
+  }
+
+  function refreshArtwork() {
+    const url = getArtworkUrl();
+    if (url && url !== state.artworkUrl) {
+      state.artworkUrl = url;
+      windowBridgeBroadcast({ type: 'art', url });
+    }
+  }
+
+  /* ── Karaoke check: is this track singable with these lyrics? ──
+     good = synced lyrics that match the song; warn = probably fine but the
+     version/duration differs; bad = no timing, wrong version, no lyrics.
+     The operator can override it per song (K): verified or broken. */
+  function assessLyricQuality(payload, syncedCount, lines) {
+    const lyrics = payload.lyrics || {};
+    const match = payload.match || {};
+    const hints = payload.hints || {};
+    const track = payload.track || {};
+    const reasons = [];
+    let level = 'good';
+    const worse = (l) => { if (l === 'bad' || (l === 'warn' && level === 'good')) level = l; };
+
+    if (!lines.length) return { level: 'bad', label: 'NO LYRICS', reasons: ['No lyrics found'] };
+    if (match.instrumental) return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Marked as instrumental'] };
+    if (!syncedCount) {
+      return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Lyrics have no timing — they will not follow the song'] };
+    }
+
+    const actualS = Number(hints.duration) || (Number(track.durationMs) || 0) / 1000;
+    const expectedS = Number(match.duration) || 0;
+    if (actualS > 0 && expectedS > 0) {
+      const diff = actualS - expectedS;
+      const isYouTube = location.hostname.includes('youtube.com');
+      const videoIntro = isYouTube && diff > 4 && diff < 60;
+      if (Math.abs(diff) > 20 && !videoIntro) {
+        worse('bad');
+        reasons.push(`Different version: song is ${Math.round(Math.abs(diff))}s ${diff > 0 ? 'longer' : 'shorter'} than the lyrics`);
+      } else if (videoIntro) {
+        worse('warn');
+        reasons.push(`Music video with ~${Math.round(diff)}s intro — sync is estimated`);
+      } else if (Math.abs(diff) > 3) {
+        worse('warn');
+        reasons.push(`Length differs by ${Math.round(Math.abs(diff))}s — check the sync`);
+      }
+      const last = lines[lines.length - 1];
+      if (last && last.time > actualS * 1000 + 5000) {
+        worse('bad');
+        reasons.push('Lyrics run past the end of the song');
+      }
+    }
+
+    // Page titles are sometimes parsed as "title - artist", so accept either field.
+    const gotTitle = normalize(match.trackName || match.name || '');
+    const candidates = [normalize(track.title || ''), normalize(track.artist || '')].filter(Boolean);
+    const overlaps = (a, b) => a.includes(b) || b.includes(a);
+    if (gotTitle && candidates.length && !candidates.some((c) => overlaps(c, gotTitle))) {
+      worse('warn');
+      reasons.push(`Lyrics are for "${match.trackName || match.name}"`);
+    }
+    if (lines.length < 6) {
+      worse('warn');
+      reasons.push('Very few lyric lines');
+    }
+    if (lyrics.provider && lyrics.provider !== 'LRCLIB') {
+      worse('warn');
+      reasons.push(`Lyrics from ${lyrics.provider}`);
+    }
+
+    const label = level === 'good' ? 'KARAOKE OK' : level === 'warn' ? 'CHECK SYNC' : 'NOT SINGABLE';
+    return { level, label, reasons: reasons.length ? reasons : ['Synced lyrics match this song'] };
+  }
+
+  function applyQualityMark(auto, mark) {
+    if (mark === 'ok') return { level: 'good', label: 'VERIFIED', reasons: ['Marked as working'], auto, mark };
+    if (mark === 'bad') return { level: 'bad', label: 'MARKED BROKEN', reasons: ['Marked as not working for karaoke'], auto, mark };
+    return { ...auto, auto, mark: '' };
+  }
+
+  function setQuality(quality) {
+    state.quality = quality;
+    if (!quality) {
+      qualityButton.hidden = true;
+      windowBridgeBroadcast({ type: 'quality', quality: null });
+      return;
+    }
+    qualityButton.hidden = false;
+    qualityButton.textContent = `${quality.level === 'good' ? '●' : quality.level === 'warn' ? '▲' : '✕'} ${quality.label}`;
+    qualityButton.dataset.level = quality.level;
+    qualityButton.title = `${quality.reasons.join(' · ')}\nClick to mark verified / broken / automatic (K)`;
+    windowBridgeBroadcast({ type: 'quality', quality });
+  }
+
+  function cycleQualityMark() {
+    const q = state.quality;
+    if (!q || !state.trackKey || !q.auto || typeof q.auto !== 'object') return;
+    const next = q.mark === '' ? 'ok' : q.mark === 'ok' ? 'bad' : '';
+    const auto = q.auto;
+    setQuality(applyQualityMark(auto, next));
+    const key = `lvxQuality:${state.trackKey}`;
+    try {
+      if (next) chrome.storage.local.set({ [key]: next });
+      else chrome.storage.local.remove(key);
+    } catch (_) {}
+    setHud(next === 'ok' ? 'Track marked as verified for karaoke'
+      : next === 'bad' ? 'Track marked as broken — it will show red next time'
+        : 'Track check back to automatic');
   }
 
   function openLyricsWindow() {
@@ -1011,6 +1181,23 @@
     if (state.theme === 'flow') flowInit(); // rebuild FLOW DOM for new lyrics
     preview.textContent = '';
     progressFill.style.width = '0%';
+    state.artworkUrl = getArtworkUrl();
+    {
+      const autoQuality = assessLyricQuality(payload, synced.length, prepared);
+      setQuality(applyQualityMark(autoQuality, ''));
+      if (state.trackKey) {
+        const qualityKey = `lvxQuality:${state.trackKey}`;
+        const forTrack = state.trackKey;
+        try {
+          chrome.storage.local.get(qualityKey, (result) => {
+            const mark = result && result[qualityKey];
+            if ((mark === 'ok' || mark === 'bad') && state.trackKey === forTrack) {
+              setQuality(applyQualityMark(autoQuality, mark));
+            }
+          });
+        } catch (_) {}
+      }
+    }
     if (windowPorts.size) {
       if (state.lines.length) windowBridgeBroadcast(windowTrackPayload());
       else windowBridgeStatus('Song found, but no lyrics were returned.');
@@ -1798,6 +1985,11 @@
     if (event.key === 'b' || event.key === 'B') {
       event.preventDefault();
       toggleLiteMode();
+    }
+
+    if (event.key === 'k' || event.key === 'K') {
+      event.preventDefault();
+      cycleQualityMark();
     }
 
     if (event.key === 'w' || event.key === 'W') {

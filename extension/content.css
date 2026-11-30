@@ -2115,3 +2115,34 @@
     animation-duration: 1ms !important;
   }
 }
+
+/* ── Karaoke check badge in the HUD ── */
+.lvx-quality-btn {
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: rgba(0,0,0,0.35);
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.lvx-quality-btn[hidden] { display: none; }
+.lvx-quality-btn[data-level="good"] { color: #3ddc84; }
+.lvx-quality-btn[data-level="warn"] { color: #ffb020; }
+.lvx-quality-btn[data-level="bad"]  { color: #ff4d5e; }
+
+/* ── Lyrics shown on the second screen: keep only the HUD here so the
+   player (YouTube Music, Spotify, SoundCloud…) stays fully usable ── */
+#lvx-root.lvx-windowed .lvx-stage,
+#lvx-root.lvx-windowed .lvx-preview,
+#lvx-root.lvx-windowed .lvx-progress {
+  display: none !important;
+}
+#lvx-root.lvx-windowed .lvx-hud {
+  top: auto;
+  bottom: 96px;
+  left: 16px;
+}

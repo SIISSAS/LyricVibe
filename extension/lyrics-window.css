@@ -23,12 +23,82 @@ html, body {
 body {
   display: flex;
   flex-direction: column;
+  position: relative;
+  isolation: isolate;
   background:
     radial-gradient(ellipse at 50% 120%, rgba(255, 79, 139, 0.16), transparent 60%),
     var(--lw-bg);
 }
 
+.lw-line { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65); }
+
 body.lw-idle { cursor: none; }
+
+/* Cover art of the current song, blurred and darkened for contrast */
+.lw-bg {
+  position: fixed;
+  inset: -60px;
+  z-index: -2;
+  background-size: cover;
+  background-position: center;
+  filter: blur(36px) brightness(0.32) saturate(1.2);
+  opacity: 0;
+  transition: opacity 0.8s ease, background-image 0.8s ease;
+}
+.lw-bg.lw-has-art { opacity: 1; }
+
+.lw-shade {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.35) 0%, rgba(0, 0, 0, 0.72) 100%);
+}
+
+.lw-cover {
+  width: 26px;
+  height: 26px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.lw-cover[hidden] { display: none; }
+
+/* Karaoke check: always visible, top-right */
+.lw-quality {
+  position: fixed;
+  top: 12px;
+  right: 14px;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(46vw, 520px);
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid currentColor;
+  font-size: max(12px, 1.6vmin);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.lw-quality[hidden] { display: none; }
+.lw-quality[data-level="good"] { color: #3ddc84; }
+.lw-quality[data-level="warn"] { color: #ffb020; }
+.lw-quality[data-level="bad"]  { color: #ff4d5e; }
+.lw-quality-dot { width: 0.8em; height: 0.8em; border-radius: 50%; background: currentColor; flex: none; }
+.lw-quality-reason {
+  font-weight: 600;
+  letter-spacing: 0;
+  color: rgba(244, 241, 255, 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lw-quality[data-level="good"] .lw-quality-reason { display: none; }
+body.lw-idle .lw-quality[data-level="good"] { opacity: 0.35; }
+
+/* Leave room for the badge in the toolbar */
+.lw-bar { padding-right: min(48vw, 540px); }
 
 .lw-bar {
   display: flex;
