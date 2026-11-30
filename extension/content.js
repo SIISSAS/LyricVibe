@@ -1192,6 +1192,33 @@
   }
   if (!REMOTE) setInterval(() => checkUpcoming(false), 4000);
 
+  /* Songs only: when YouTube Music plays the VIDEO version of a track (often
+     with an intro that breaks the lyric timing), press its "Song" switch.
+     Once per track, only in the first seconds, never when YTM disables the
+     switch (the track exists only as a video). */
+  let songOnlyKey = '';
+  let songOnlyTries = 0;
+  function preferSongVersion() {
+    if (REMOTE || !location.hostname.includes('music.youtube.com')) return;
+    const toggle = document.querySelector('ytmusic-av-toggle');
+    if (!toggle || toggle.hasAttribute('toggle-disabled') || toggle.offsetParent === null) return;
+    const h = getPageHints();
+    const key = `${h.track || ''}|${h.artist || ''}`;
+    if (key !== songOnlyKey) { songOnlyKey = key; songOnlyTries = 0; }
+    if (songOnlyTries >= 3) return;
+    const mode = toggle.getAttribute('playback-mode') || '';
+    const songBtn = toggle.querySelector('.song-button, #song-button, [class*="song-button"]');
+    const videoBtn = toggle.querySelector('.video-button, #video-button, [class*="video-button"]');
+    const videoOn = mode === 'OMV_PREFERRED' || (videoBtn && (videoBtn.classList.contains('selected') || videoBtn.getAttribute('aria-pressed') === 'true' || videoBtn.getAttribute('aria-selected') === 'true'));
+    if (!videoOn || !songBtn) return;
+    const media = getMedia();
+    if (media && media.currentTime > 20) return; // don't jump mid-song
+    songOnlyTries++;
+    dlog('song-only: switching to song version', key, 'mode', mode);
+    try { songBtn.click(); } catch (_) {}
+  }
+  if (!REMOTE) setInterval(preferSongVersion, 1500);
+
   function openLyricsWindow() {
     try {
       chrome.runtime?.sendMessage({ type: 'LV_OPEN_WINDOW' }).catch(() => {});

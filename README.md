@@ -151,3 +151,7 @@ The **☰ LISTA** button shows or hides the UP NEXT list (remembered). Each YouT
 ### Diagnostics (Shift+D)
 
 With the music tab focused, **Shift+D** copies a short event log (track changes, seeks, media element changes, status messages, and what the floating window saw and repaired) to the clipboard, to paste when reporting a problem.
+
+### Songs only
+
+On YouTube Music, when a track starts in its **Video** version (often with an intro that breaks the lyric timing), LyricVibe presses the **Song** switch by itself: once per track, only in the first 20 seconds, and never when the track exists only as a video.
