@@ -131,6 +131,9 @@
 
   const root = document.createElement('div');
   root.id = 'lvx-root';
+  // Lyrics must never go through Chrome's page translator (it turned "ME" into "YO")
+  root.setAttribute('translate', 'no');
+  root.classList.add('notranslate');
   /* Only the live copy carries this mark; content.css hides any #lvx-root
      without it. The old copy re-attaches its overlay whenever it updates its
      HUD, so it is also removed again each time it comes back. */
