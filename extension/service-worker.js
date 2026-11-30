@@ -307,6 +307,12 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     stopSession(sender.tab.id, 'Stopped');
   }
 
+  // Floating lyrics window (second screen). Opens a separate popup window that
+  // only renders text; audio keeps playing from the music tab.
+  if (message.type === 'LV_OPEN_WINDOW' && sender.tab && sender.tab.id) {
+    openLyricsWindow(sender.tab.id);
+  }
+
   // Retry button pressed in content script — clear negative cache so the
   // user's explicit retry always performs a genuinely fresh lookup.
   if (message.type === 'LV_RETRY' && sender.tab && sender.tab.id) {
@@ -344,11 +350,105 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  closeLyricsWindowsFor(tabId);
   sessions.delete(tabId);
   persistSessions();
   clearTimeout(autoRetryTimers.get(tabId));
   autoRetryTimers.delete(tabId);
 });
+
+/* ══════════════════════════════════════
+   FLOATING LYRICS WINDOW
+   One popup window per music tab. Its last position/size is remembered, so
+   once dragged to the second monitor it reopens there next time.
+   ══════════════════════════════════════ */
+const WINDOW_BOUNDS_KEY = 'lvxWindowBounds';
+const WINDOW_PAGE = 'lyrics-window.html';
+
+const WINDOW_MAP_KEY = 'lvxLyricsWindows'; // tabId -> windowId (session storage survives SW restarts)
+
+async function getWindowMap() {
+  try {
+    const stored = await chrome.storage.session.get(WINDOW_MAP_KEY);
+    return (stored && stored[WINDOW_MAP_KEY]) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+async function setWindowMap(map) {
+  try { await chrome.storage.session.set({ [WINDOW_MAP_KEY]: map }); } catch (_) {}
+}
+
+async function findLyricsWindow(tabId) {
+  const map = await getWindowMap();
+  const windowId = map[tabId];
+  if (!Number.isInteger(windowId)) return null;
+  try {
+    return await chrome.windows.get(windowId);
+  } catch (_) {
+    delete map[tabId];
+    await setWindowMap(map);
+    return null;
+  }
+}
+
+async function openLyricsWindow(tabId) {
+  const existing = await findLyricsWindow(tabId);
+  if (existing) {
+    try {
+      await chrome.windows.update(existing.id, { focused: true, drawAttention: true });
+      return;
+    } catch (_) {}
+  }
+
+  let bounds = null;
+  try {
+    const stored = await chrome.storage.local.get(WINDOW_BOUNDS_KEY);
+    bounds = stored && stored[WINDOW_BOUNDS_KEY];
+  } catch (_) {}
+
+  const options = {
+    url: chrome.runtime.getURL(`${WINDOW_PAGE}?tab=${tabId}`),
+    type: 'popup',
+    width: 960,
+    height: 540,
+    focused: true
+  };
+  if (bounds && [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite)) {
+    options.left = Math.round(bounds.left);
+    options.top = Math.round(bounds.top);
+    options.width = Math.max(320, Math.round(bounds.width));
+    options.height = Math.max(200, Math.round(bounds.height));
+  }
+
+  let created = null;
+  try {
+    created = await chrome.windows.create(options);
+  } catch (_) {
+    // Saved bounds may point to a monitor that is no longer connected.
+    delete options.left;
+    delete options.top;
+    options.width = 960;
+    options.height = 540;
+    try { created = await chrome.windows.create(options); } catch (_) {}
+  }
+  if (created && Number.isInteger(created.id)) {
+    const map = await getWindowMap();
+    map[tabId] = created.id;
+    await setWindowMap(map);
+  }
+}
+
+async function closeLyricsWindowsFor(tabId) {
+  const win = await findLyricsWindow(tabId);
+  if (win) {
+    try { await chrome.windows.remove(win.id); } catch (_) {}
+    const map = await getWindowMap();
+    delete map[tabId];
+    await setWindowMap(map);
+  }
+}
 
 /* ══════════════════════════════════════
    SESSION MANAGEMENT

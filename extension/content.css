@@ -493,6 +493,30 @@
   transform: scale(0.96);
 }
 
+/* ── Floating window: open lyrics in a separate window (second screen) ── */
+.lvx-window-btn {
+  border: 1px solid rgba(255,79,139,0.45);
+  border-radius: 5px;
+  background: rgba(255,79,139,0.08);
+  color: #ff7aa8;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.12s;
+  white-space: nowrap;
+}
+.lvx-window-btn:hover {
+  background: rgba(255,79,139,0.18);
+  border-color: rgba(255,79,139,0.85);
+  color: #ffe3ec;
+}
+.lvx-window-btn:active {
+  transform: scale(0.96);
+}
+
 .lvx-help-btn {
   border: 1px solid rgba(255,255,255,0.18);
   border-radius: 50%;

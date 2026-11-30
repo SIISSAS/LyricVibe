@@ -149,7 +149,13 @@
   helpButton.title = 'Keyboard shortcuts (? or H)';
   helpButton.addEventListener('click', () => toggleShortcutsPanel());
 
-  hud.append(hudLabel, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, helpButton, stopButton);
+  const windowButton = document.createElement('button');
+  windowButton.className = 'lvx-window-btn';
+  windowButton.textContent = '⧉ WINDOW';
+  windowButton.title = 'Open lyrics in a floating window for a second screen (W)';
+  windowButton.addEventListener('click', () => openLyricsWindow());
+
+  hud.append(hudLabel, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton);
 
   /* Next-line preview (bottom center) */
   const preview = document.createElement('div');
@@ -191,6 +197,10 @@
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">B</span>',
     '    <span class="lvx-shortcut-desc">Toggle see-through mode</span>',
+    '  </div>',
+    '  <div class="lvx-shortcut-row">',
+    '    <span class="lvx-key-badge">W</span>',
+    '    <span class="lvx-shortcut-desc">Open lyrics in a floating window (second screen)</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">Esc</span>',
@@ -265,6 +275,7 @@
       progressFill.style.width = '0%';
       state.errorShown = true; // Ensure observer stays active while status is shown
       setHud(message.text || 'Working...');
+      windowBridgeStatus(message.text || 'Working...');
     }
 
     if (message.type === 'LV_STATUS_WARNING') {
@@ -275,6 +286,7 @@
       progressFill.style.width = '0%';
       state.errorShown = true; // Ensure observer stays active while status is shown
       setHud(message.text || 'Service busy...', false, true, true);
+      windowBridgeStatus(message.text || 'Service busy...');
     }
 
     if (message.type === 'LV_ERROR') {
@@ -298,6 +310,7 @@
       preview.textContent = '';
       root.classList.add('lvx-active');
       setHud(`${errorMsg}  ·  Will retry on next track`, true, true);
+      windowBridgeStatus(errorMsg);
     }
 
     if (message.type === 'LV_API_ERROR') {
@@ -338,6 +351,7 @@
       preview.textContent = '';
       root.classList.add('lvx-active');
       setHud(`${errorMsg}`, true, true, true);
+      windowBridgeStatus(errorMsg);
     }
 
     if (message.type === 'LV_TRACK') {
@@ -354,6 +368,89 @@
     if (state.currentMoment) fitMoment(state.currentMoment);
     if (state.theme === 'flow') flowFitAllSlots();
   });
+
+  /* ══════════════════════════════════════
+     FLOATING WINDOW BRIDGE
+     The floating lyrics window (lyrics-window.html) connects to this tab with
+     chrome.tabs.connect. We send it the parsed lyrics once per track and a
+     lightweight clock every 200 ms. Audio never moves: it keeps playing from
+     this tab, so the window can sit on any monitor.
+     ══════════════════════════════════════ */
+  const windowPorts = new Set();
+  let windowClockTimer = 0;
+
+  chrome.runtime.onConnect.addListener((port) => {
+    if (!port || port.name !== 'lvx-window') return;
+    windowPorts.add(port);
+    port.onDisconnect.addListener(() => {
+      windowPorts.delete(port);
+      if (!windowPorts.size) stopWindowClock();
+    });
+    if (state.active && state.lines.length) {
+      windowBridgeSend(port, windowTrackPayload());
+    } else {
+      windowBridgeSend(port, { type: 'status', text: state.errorShown ? 'Lyrics not available' : 'Waiting for a song…' });
+    }
+    startWindowClock();
+  });
+
+  function windowTrackPayload() {
+    return {
+      type: 'track',
+      title: state.trackTitle,
+      source: state.lyricSource,
+      durationMs: state.trackDurationMs,
+      lines: state.lines.map((line) => ({ time: line.time, nextTime: line.nextTime, text: line.text }))
+    };
+  }
+
+  function windowBridgeSend(port, message) {
+    try { port.postMessage(message); } catch (_) { windowPorts.delete(port); }
+  }
+
+  function windowBridgeBroadcast(message) {
+    windowPorts.forEach((port) => windowBridgeSend(port, message));
+  }
+
+  function windowBridgeStatus(text) {
+    if (windowPorts.size) windowBridgeBroadcast({ type: 'status', text });
+  }
+
+  function isPlaybackPaused() {
+    if (state.isSpotify) return Boolean(state.spotifyPauseDetected);
+    const media = getMedia();
+    return Boolean(media && media.paused);
+  }
+
+  function startWindowClock() {
+    if (windowClockTimer) return;
+    windowClockTimer = setInterval(() => {
+      if (!windowPorts.size) { stopWindowClock(); return; }
+      if (!state.active || !state.lines.length) return;
+      const mediaMs = getMediaTimeMs();
+      windowBridgeBroadcast({
+        type: 'clock',
+        lyricMs: mediaMs - state.syncOffsetMs,
+        mediaMs,
+        paused: isPlaybackPaused(),
+        rate: state.playbackRate || 1
+      });
+    }, 200);
+  }
+
+  function stopWindowClock() {
+    clearInterval(windowClockTimer);
+    windowClockTimer = 0;
+  }
+
+  function openLyricsWindow() {
+    try {
+      chrome.runtime?.sendMessage({ type: 'LV_OPEN_WINDOW' }).catch(() => {});
+      setHud('Lyrics window opened — drag it to your second screen, press F for fullscreen');
+    } catch (_) {
+      setHud('Could not open the lyrics window — reload the page', true);
+    }
+  }
 
   /* ══════════════════════════════════════
      PAGE HINTS (works for YT, Spotify, SC, etc.)
@@ -914,6 +1011,10 @@
     if (state.theme === 'flow') flowInit(); // rebuild FLOW DOM for new lyrics
     preview.textContent = '';
     progressFill.style.width = '0%';
+    if (windowPorts.size) {
+      if (state.lines.length) windowBridgeBroadcast(windowTrackPayload());
+      else windowBridgeStatus('Song found, but no lyrics were returned.');
+    }
 
     // YOUTUBE MUSIC VIDEO SYNC COMPENSATOR
     // Auto-compensate for cinematic music video intros on YouTube
@@ -1698,6 +1799,11 @@
       event.preventDefault();
       toggleLiteMode();
     }
+
+    if (event.key === 'w' || event.key === 'W') {
+      event.preventDefault();
+      openLyricsWindow();
+    }
   }
 
   function setFontScale(scale) {
@@ -2228,6 +2334,7 @@
      TEARDOWN / SHOW
      ══════════════════════════════════════ */
   function teardown() {
+    windowBridgeStatus('LyricVibe stopped in the music tab');
     flowTeardown();
     clearRevealTimers();
     cancelLoop();

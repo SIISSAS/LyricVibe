@@ -1,0 +1,277 @@
+/* LyricVibe floating lyrics window.
+   Renders karaoke-style lyrics for one music tab in its own window, so it can
+   be dragged to a second monitor (HDMI, projector, TV). This page never plays
+   audio: sound keeps coming from the music tab, routed by the OS. */
+(function lyricsWindow() {
+  'use strict';
+
+  const BOUNDS_KEY = 'lvxWindowBounds';
+  const SCALE_KEY = 'lvxWindowScale';
+  const MAX_EXTRAPOLATE_MS = 1500;  // don't run ahead if clock messages stop
+  const MAX_LINE_FILL_MS = 8000;    // long held notes / instrumental gaps
+  const COUNTDOWN_MS = 3000;        // dots before a line after a long gap
+  const MIN_GAP_FOR_COUNTDOWN_MS = 4500;
+
+  const tabId = Number(new URLSearchParams(location.search).get('tab'));
+
+  const el = {
+    title: document.getElementById('lw-title'),
+    prev: document.getElementById('lw-prev'),
+    current: document.getElementById('lw-current'),
+    next: document.getElementById('lw-next'),
+    next2: document.getElementById('lw-next2'),
+    status: document.getElementById('lw-status'),
+    countdown: document.getElementById('lw-countdown'),
+    dots: [...document.querySelectorAll('#lw-countdown i')],
+    progress: document.getElementById('lw-progress')
+  };
+
+  const state = {
+    lines: [],
+    durationMs: 0,
+    clock: null,          // { lyricMs, mediaMs, paused, rate, at }
+    renderedIndex: -2,
+    words: [],            // [{ span, start, end }] for the current line
+    scale: 1,
+    port: null,
+    reconnectTimer: 0
+  };
+
+  /* ── Connection to the music tab ── */
+  function connect() {
+    clearTimeout(state.reconnectTimer);
+    if (!Number.isInteger(tabId)) {
+      showStatus('No music tab linked. Open this window from LyricVibe (W).');
+      return;
+    }
+    let port;
+    try {
+      port = chrome.tabs.connect(tabId, { name: 'lvx-window' });
+    } catch (_) {
+      scheduleReconnect();
+      return;
+    }
+    state.port = port;
+    port.onMessage.addListener(onMessage);
+    port.onDisconnect.addListener(() => {
+      void chrome.runtime.lastError; // tab reloaded or overlay re-injected
+      state.port = null;
+      state.clock = null;
+      showStatus('Waiting for the music tab… (start LyricVibe there)');
+      scheduleReconnect();
+    });
+  }
+
+  function scheduleReconnect() {
+    clearTimeout(state.reconnectTimer);
+    state.reconnectTimer = setTimeout(connect, 2000);
+  }
+
+  function onMessage(message) {
+    if (!message || !message.type) return;
+    if (message.type === 'track') {
+      state.lines = Array.isArray(message.lines) ? message.lines : [];
+      state.durationMs = Number(message.durationMs) || 0;
+      state.renderedIndex = -2;
+      el.title.textContent = message.title || '';
+      document.title = message.title ? `${message.title} — LyricVibe` : 'LyricVibe — Lyrics';
+      showStatus(state.lines.length ? '' : 'No lyrics for this song');
+    } else if (message.type === 'clock') {
+      state.clock = {
+        lyricMs: Number(message.lyricMs) || 0,
+        mediaMs: Number(message.mediaMs) || 0,
+        paused: Boolean(message.paused),
+        rate: Number(message.rate) || 1,
+        at: performance.now()
+      };
+    } else if (message.type === 'status') {
+      state.lines = [];
+      state.renderedIndex = -2;
+      clearLines();
+      showStatus(message.text || '');
+    }
+  }
+
+  /* ── Rendering ── */
+  function nowLyricMs() {
+    const c = state.clock;
+    if (!c) return null;
+    if (c.paused) return c.lyricMs;
+    const elapsed = Math.min(performance.now() - c.at, MAX_EXTRAPOLATE_MS);
+    return c.lyricMs + elapsed * c.rate;
+  }
+
+  function findIndex(ms) {
+    const lines = state.lines;
+    if (!lines.length || ms < lines[0].time) return -1;
+    let lo = 0;
+    let hi = lines.length - 1;
+    while (lo <= hi) {
+      const mid = (lo + hi) >> 1;
+      if (lines[mid].time <= ms) lo = mid + 1; else hi = mid - 1;
+    }
+    return hi;
+  }
+
+  // LRC only says when a line starts, so estimate when singing ends: the gap
+  // to the next line, capped by a typical pace (~2.6 words/s) so a line held
+  // over an instrumental break doesn't crawl for many seconds.
+  function lineEnd(line) {
+    const span = Math.max(300, (line.nextTime || line.time + 4000) - line.time);
+    const words = line.text.split(/\s+/).filter(Boolean).length;
+    const paced = 500 + words * 380;
+    return line.time + Math.min(span * 0.9, paced, MAX_LINE_FILL_MS);
+  }
+
+  function buildWords(line) {
+    el.current.textContent = '';
+    state.words = [];
+    if (!line) return;
+    const parts = line.text.split(/(\s+)/);
+    const total = parts.reduce((n, p) => n + (p.trim() ? p.length : 0), 0) || 1;
+    const start = line.time;
+    const dur = lineEnd(line) - start;
+    let acc = 0;
+    parts.forEach((part) => {
+      if (!part.trim()) {
+        el.current.appendChild(document.createTextNode(part));
+        return;
+      }
+      const span = document.createElement('span');
+      span.className = 'lw-word';
+      span.textContent = part;
+      el.current.appendChild(span);
+      const wStart = start + (acc / total) * dur;
+      acc += part.length;
+      const wEnd = start + (acc / total) * dur;
+      state.words.push({ span, start: wStart, end: wEnd });
+    });
+  }
+
+  function setText(node, line) {
+    node.textContent = line ? line.text : '';
+  }
+
+  function clearLines() {
+    [el.prev, el.current, el.next, el.next2].forEach((n) => { n.textContent = ''; });
+    state.words = [];
+    el.countdown.classList.remove('lw-show');
+  }
+
+  function render() {
+    requestAnimationFrame(render);
+    const ms = nowLyricMs();
+    if (state.clock && state.durationMs > 0) {
+      el.progress.style.width = `${Math.min(100, Math.max(0, (state.clock.mediaMs / state.durationMs) * 100)).toFixed(2)}%`;
+    }
+    if (ms === null || !state.lines.length) return;
+
+    const lines = state.lines;
+    const index = findIndex(ms);
+
+    if (index !== state.renderedIndex) {
+      state.renderedIndex = index;
+      setText(el.prev, lines[index - 1]);
+      buildWords(lines[index]);
+      setText(el.next, lines[index + 1]);
+      setText(el.next2, lines[index + 2]);
+      if (index < 0) {
+        // Before the first line: preview what's coming
+        setText(el.next, lines[0]);
+        setText(el.next2, lines[1]);
+      }
+    }
+
+    state.words.forEach((w) => {
+      const p = ms <= w.start ? 0 : ms >= w.end ? 100 : ((ms - w.start) / (w.end - w.start)) * 100;
+      w.span.style.setProperty('--p', `${p.toFixed(1)}%`);
+    });
+
+    // Countdown dots before a line that follows a long silence (or the first line)
+    const upcoming = lines[index + 1];
+    const current = lines[index];
+    let showCountdown = false;
+    if (upcoming) {
+      const gapStart = current ? lineEnd(current) : 0;
+      const gap = upcoming.time - gapStart;
+      const remaining = upcoming.time - ms;
+      if (gap >= MIN_GAP_FOR_COUNTDOWN_MS && ms >= gapStart && remaining > 0 && remaining <= COUNTDOWN_MS) {
+        showCountdown = true;
+        const lit = Math.ceil(remaining / 1000); // 3, 2, 1
+        el.dots.forEach((dot, i) => dot.classList.toggle('lw-off', i >= lit));
+      }
+    }
+    el.countdown.classList.toggle('lw-show', showCountdown);
+  }
+
+  function showStatus(text) {
+    el.status.textContent = text || '';
+  }
+
+  /* ── Controls ── */
+  function setScale(value, persist = true) {
+    state.scale = Math.min(2, Math.max(0.5, Math.round(value * 10) / 10));
+    document.documentElement.style.setProperty('--lw-scale', String(state.scale));
+    if (persist) {
+      try { chrome.storage.local.set({ [SCALE_KEY]: state.scale }); } catch (_) {}
+    }
+  }
+
+  function toggleFullscreen() {
+    if (document.fullscreenElement) {
+      document.exitFullscreen().catch(() => {});
+    } else {
+      document.documentElement.requestFullscreen().catch(() => {});
+    }
+  }
+
+  document.getElementById('lw-bigger').addEventListener('click', () => setScale(state.scale + 0.1));
+  document.getElementById('lw-smaller').addEventListener('click', () => setScale(state.scale - 0.1));
+  document.getElementById('lw-fullscreen').addEventListener('click', toggleFullscreen);
+  document.getElementById('lw-stage').addEventListener('dblclick', toggleFullscreen);
+
+  document.addEventListener('keydown', (event) => {
+    if (event.key === 'f' || event.key === 'F') { event.preventDefault(); toggleFullscreen(); }
+    if (event.key === '+' || event.key === '=') { event.preventDefault(); setScale(state.scale + 0.1); }
+    if (event.key === '-' || event.key === '_') { event.preventDefault(); setScale(state.scale - 0.1); }
+  });
+
+  /* Hide the toolbar and cursor when the mouse is idle (clean TV output) */
+  let idleTimer = 0;
+  function wake() {
+    document.body.classList.remove('lw-idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => document.body.classList.add('lw-idle'), 2500);
+  }
+  document.addEventListener('mousemove', wake);
+  wake();
+
+  /* Remember where the window lives (e.g. on the second monitor) */
+  let lastBounds = '';
+  function saveBounds() {
+    if (document.fullscreenElement) return;
+    const bounds = {
+      left: window.screenX,
+      top: window.screenY,
+      width: window.outerWidth,
+      height: window.outerHeight
+    };
+    const key = JSON.stringify(bounds);
+    if (key === lastBounds) return;
+    lastBounds = key;
+    try { chrome.storage.local.set({ [BOUNDS_KEY]: bounds }); } catch (_) {}
+  }
+  setInterval(saveBounds, 1000);
+  window.addEventListener('beforeunload', saveBounds);
+
+  try {
+    chrome.storage.local.get(SCALE_KEY, (result) => {
+      const saved = result && result[SCALE_KEY];
+      if (Number.isFinite(saved)) setScale(saved, false);
+    });
+  } catch (_) {}
+
+  showStatus('Connecting to the music tab…');
+  connect();
+  requestAnimationFrame(render);
+})();

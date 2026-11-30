@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LyricVibe — Lyrics</title>
+  <link rel="stylesheet" href="lyrics-window.css">
+</head>
+<body>
+  <header class="lw-bar">
+    <span class="lw-brand">LYRICVIBE</span>
+    <span class="lw-title" id="lw-title">Connecting…</span>
+    <span class="lw-controls">
+      <button id="lw-smaller" title="Smaller text (-)">A−</button>
+      <button id="lw-bigger" title="Bigger text (+)">A+</button>
+      <button id="lw-fullscreen" title="Fullscreen on this screen (F or double-click)">⛶ FULLSCREEN</button>
+    </span>
+  </header>
+
+  <main class="lw-stage" id="lw-stage">
+    <div class="lw-line lw-prev" id="lw-prev"></div>
+    <div class="lw-countdown" id="lw-countdown" aria-hidden="true"><i></i><i></i><i></i></div>
+    <div class="lw-line lw-current" id="lw-current"></div>
+    <div class="lw-line lw-next" id="lw-next"></div>
+    <div class="lw-line lw-next2" id="lw-next2"></div>
+    <div class="lw-status" id="lw-status"></div>
+  </main>
+
+  <div class="lw-progress"><div class="lw-progress-fill" id="lw-progress"></div></div>
+
+  <script src="lyrics-window.js"></script>
+</body>
+</html>

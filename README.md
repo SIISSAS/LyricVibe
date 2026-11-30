@@ -59,9 +59,18 @@ Or manually from source:
 | `[` / `]` | Nudge sync earlier or later (saved per song) |
 | `+` / `-` | Make text bigger or smaller |
 | `B` | See-through mode |
+| `W` | Open lyrics in a floating window (second screen) |
 | `Esc` | Close it |
 
 (Also shown in-app via the help button — press it anytime to see this without leaving the tab.)
+
+---
+
+## Floating window / second screen
+
+Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window. Drag it to a second monitor, TV or projector and press `F` (or double-click) for fullscreen. It shows karaoke-style lyrics: previous line, the current line filling word by word, the next two lines, and a 3-dot countdown after long instrumental breaks. `+` / `-` change the text size. The window remembers where you left it, so it reopens on the same screen.
+
+The window never plays sound: audio keeps coming from the music tab, through whatever output your operating system uses. If your computer switches audio to the HDMI screen when you plug it in, set your speakers/headphones as the output (Windows: Settings → System → Sound → Output; macOS: System Settings → Sound → Output).
 
 ---
 
