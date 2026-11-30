@@ -60,18 +60,22 @@
 
   function createProcessor(ctx) {
     const sr = ctx.sampleRate;
-    // Per-bin weight: 0 under ~90 Hz (bass/kick), full 180 Hz – 9 kHz, easing to 0.4 at 16 kHz
+    /* Per-bin weight, aimed at the voice only: bass and kick (< 150 Hz) are
+       left alone, the voice band (250 Hz – 5 kHz) gets full removal, and
+       cymbals / air above 8 kHz are mostly kept. */
     const band = new Float64Array(N / 2 + 1);
     for (let k = 0; k <= N / 2; k++) {
       const f = k * sr / N;
       let w;
-      if (f < 90) w = 0;
-      else if (f < 180) w = (f - 90) / 90;
-      else if (f < 9000) w = 1;
-      else if (f < 16000) w = 1 - 0.6 * (f - 9000) / 7000;
-      else w = 0.4;
+      if (f < 150) w = 0;
+      else if (f < 250) w = (f - 150) / 100;
+      else if (f < 5000) w = 1;
+      else if (f < 8000) w = 1 - 0.7 * (f - 5000) / 3000;
+      else w = 0.3 - 0.15 * Math.min(1, (f - 8000) / 8000);
       band[k] = w;
     }
+    const prevMag = new Float64Array(N / 2 + 1);   // for drum-hit detection
+    const prevGain = new Float64Array(N / 2 + 1);  // time smoothing of the removal
 
     const inL = new Float32Array(RING), inR = new Float32Array(RING);
     const outL = new Float32Array(RING), outR = new Float32Array(RING);
@@ -92,18 +96,35 @@
       }
       fft(reL, imL, false);
       fft(reR, imR, false);
+      /* Drum hits (snare, kick click) are sudden broadband jumps of the
+         centered energy; the voice changes smoothly. When this frame is much
+         louder than the last one across many bins, remove less, so the drums
+         keep their punch. */
+      let up = 0, counted = 0;
+      for (let k = 4; k <= N / 2; k += 2) {
+        const m = Math.hypot(reL[k] + reR[k], imL[k] + imR[k]);
+        if (m > 1e-6) { counted++; if (m > prevMag[k] * 2.2) up++; }
+      }
+      const transient = counted > 0 && up / counted > 0.35;
+      for (let k = 0; k <= N / 2; k++) {
+        const mk = Math.hypot(reL[k] + reR[k], imL[k] + imR[k]);
+        prevMag[k] = 0.6 * prevMag[k] + 0.4 * mk;
+      }
       for (let k = 0; k <= N / 2; k++) {
         const w = band[k] * amount;
-        if (w <= 0) continue;
+        if (w <= 0) { prevGain[k] *= 0.5; continue; }
         const lr = reL[k], li = imL[k], rr = reR[k], ri = imR[k];
         const pl = lr * lr + li * li, pr = rr * rr + ri * ri;
         const denom = pl + pr;
         if (denom < 1e-12) continue;
         // similarity: 1 when L and R are equal (centered), 0 when unrelated/opposite
         let sim = 2 * (lr * rr + li * ri) / denom;
-        if (sim <= 0) continue;
+        if (sim < 0) sim = 0;
         sim = sim * sim * sim; // sharpen: only clearly-centered energy
-        const g = w * sim;
+        let target = w * sim * (transient ? 0.35 : 1);
+        // smooth over time: fewer "watery" artifacts on sustained notes
+        const g = prevGain[k] = 0.55 * prevGain[k] + 0.45 * target;
+        if (g <= 1e-4) continue;
         const cr = 0.5 * (lr + rr) * g, ci = 0.5 * (li + ri) * g;
         reL[k] = lr - cr; imL[k] = li - ci;
         reR[k] = rr - cr; imR[k] = ri - ci;
