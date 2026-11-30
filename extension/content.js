@@ -94,7 +94,8 @@
     offsetWasRestored: false,  // true if offset loaded from per-song memory
     errorShown: false,         // true when error screen is up (observer stays active)
     quality: null,             // { level, label, reasons, auto, mark } — is this track singable?
-    artworkUrl: ''             // cover art of the current track (for the lyrics window)
+    artworkUrl: '',            // cover art of the current track (for the lyrics window)
+    screenMode: 'karaoke'      // 'karaoke' (lyrics on) | 'music' (logo, original voice)
   };
 
   /* ══════════════════════════════════════
@@ -192,6 +193,45 @@
     makeRemoteBtn('⛶', 'Fullscreen on/off on the TV', 'fullscreen'),
     makeRemoteBtn('✕ TV', 'Close the lyrics window on the TV', 'close')
   );
+  const logoInput = document.createElement('input');
+  logoInput.type = 'file';
+  logoInput.accept = 'image/*';
+  logoInput.style.display = 'none';
+  logoInput.addEventListener('change', () => {
+    const file = logoInput.files && logoInput.files[0];
+    if (file) saveBarLogo(file);
+    logoInput.value = '';
+  });
+  const logoBtn = document.createElement('button');
+  logoBtn.className = 'lvx-remote-btn';
+  logoBtn.textContent = 'LOGO';
+  logoBtn.title = 'Load the bar logo (PNG with transparent background works best) for MUSIC mode';
+  logoBtn.addEventListener('click', () => logoInput.click());
+  remoteControls.append(logoBtn, logoInput);
+
+  function saveBarLogo(file) {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const max = 900;
+        const scale = Math.min(1, max / Math.max(img.width, img.height));
+        const c = document.createElement('canvas');
+        c.width = Math.round(img.width * scale);
+        c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        try {
+          chrome.storage.local.set({ lvxBarLogo: c.toDataURL('image/png') });
+          setHud('Bar logo saved — it shows on the TV in MUSIC mode');
+        } catch (_) {
+          setHud('Could not save the logo', true);
+        }
+      };
+      img.onerror = () => setHud('That file is not an image', true);
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
 
   /* Text size + see-through for the in-tab lyrics (hidden while the TV shows them) */
   const localControls = document.createElement('div');
@@ -239,7 +279,26 @@
   const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
   if (!vocalSupported) vocalControls.style.display = 'none';
 
+  function setScreenMode(mode) {
+    state.screenMode = mode === 'music' ? 'music' : 'karaoke';
+    const music = state.screenMode === 'music';
+    root.classList.toggle('lvx-music', music);
+    karaokeBtn.classList.toggle('lvx-mode-active', !music);
+    musicBtn.classList.toggle('lvx-mode-active', music);
+    vocalSlider.disabled = music;
+    vocalPresets.forEach((b) => { b.disabled = music; });
+    windowBridgeBroadcast({ type: 'screen', screen: music ? 'logo' : 'lyrics' });
+    if (Vocals && vocalSupported) {
+      // MUSIC = original song; KARAOKE = back to the voice level chosen for singing
+      Vocals.setAmount(music ? 0 : (Number(vocalSlider.value) || 0) / 100, getMedia());
+    }
+    vocalLabel.textContent = music ? 'VOICE ORIGINAL' : `VOICE −${Number(vocalSlider.value) || 0}%`;
+    setHud(music ? 'MUSIC: original song, logo on the TV' : 'KARAOKE: lyrics on, voice reduced as set');
+    state.currentIndex = -999;
+  }
+
   async function applyVocalAmount() {
+    if (state.screenMode === 'music') return;
     const pct = Number(vocalSlider.value) || 0;
     vocalLabel.textContent = `VOICE −${pct}%`;
     vocalControls.classList.toggle('lvx-vocal-on', pct > 0);
@@ -259,7 +318,26 @@
     }, 2000);
   }
 
-  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
+  /* KARAOKE / MUSIC switch — the operator's main control.
+     KARAOKE: someone sings → animated lyrics + chosen voice reduction.
+     MUSIC: breaks / next singer getting ready → original song, no lyrics,
+     the bar's animated logo on the TV. */
+  const modeSwitch = document.createElement('div');
+  modeSwitch.className = 'lvx-mode-switch';
+  const karaokeBtn = document.createElement('button');
+  karaokeBtn.className = 'lvx-mode-btn lvx-mode-karaoke';
+  karaokeBtn.textContent = '🎤 KARAOKE';
+  karaokeBtn.title = 'Someone is singing: show lyrics and reduce the voice';
+  karaokeBtn.addEventListener('click', () => setScreenMode('karaoke'));
+  const musicBtn = document.createElement('button');
+  musicBtn.className = 'lvx-mode-btn lvx-mode-music';
+  musicBtn.textContent = '♪ MUSIC';
+  musicBtn.title = 'Break / next singer: original song, no lyrics, logo on the TV';
+  musicBtn.addEventListener('click', () => setScreenMode('music'));
+  modeSwitch.append(karaokeBtn, musicBtn);
+  karaokeBtn.classList.add('lvx-mode-active');
+
+  hud.append(modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -536,6 +614,7 @@
       windowBridgeSend(port, { type: 'status', text: state.errorShown ? 'Lyrics not available' : 'Waiting for a song…' });
     }
     if (state.quality) windowBridgeSend(port, { type: 'quality', quality: state.quality });
+    windowBridgeSend(port, { type: 'screen', screen: state.screenMode === 'music' ? 'logo' : 'lyrics' });
     if (state.artworkUrl) windowBridgeSend(port, { type: 'art', url: state.artworkUrl });
     startWindowClock();
   });

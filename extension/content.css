@@ -2265,3 +2265,34 @@
 }
 .lvx-vocal-preset:hover { background: rgba(185,167,255,0.2); }
 #lvx-root .lvx-hud { flex-wrap: wrap; }
+
+/* ── KARAOKE / MUSIC switch ── */
+.lvx-mode-switch {
+  display: flex;
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 7px;
+  overflow: hidden;
+  pointer-events: auto;
+  flex: none;
+}
+.lvx-mode-btn {
+  border: 0;
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.6);
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.lvx-mode-btn + .lvx-mode-btn { border-left: 1px solid rgba(255,255,255,0.22); }
+.lvx-mode-karaoke.lvx-mode-active { background: #ff3a7a; color: #fff; }
+.lvx-mode-music.lvx-mode-active { background: #3ad7ff; color: #04131a; }
+.lvx-vocal-preset:disabled, .lvx-vocal-slider:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* MUSIC mode: no lyrics in the tab either */
+#lvx-root.lvx-music .lvx-stage,
+#lvx-root.lvx-music .lvx-preview { visibility: hidden; }

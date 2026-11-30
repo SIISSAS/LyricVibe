@@ -225,3 +225,28 @@ body.lw-mode-theme .lw-stage { visibility: hidden; }
 body.lw-mode-karaoke #lvx-root { display: none !important; }
 body.lw-has-status #lvx-root,
 body.lw-has-status .lw-stage { visibility: hidden; }
+
+/* MUSIC mode: logo made of particles, no lyrics */
+.lw-logo {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #05040a;
+  display: none;
+}
+body.lw-screen-logo .lw-logo { display: block; }
+body.lw-screen-logo { cursor: none; }
+.lw-logo-canvas { position: absolute; inset: 0; }
+.lw-nowplaying {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 5vh;
+  z-index: 2;
+  text-align: center;
+  font-size: max(14px, 2.4vmin);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: rgba(244, 241, 255, 0.55);
+}
+html.lw-screen-logo #lvx-root { display: none !important; }

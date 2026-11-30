@@ -77,6 +77,13 @@ Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
 - **Laptop controls:** while the window is open, the toolbar stays visible in the tab with a **TV** group (STYLE, A−, A+, fullscreen), so you drive the second screen without touching it.
 - `F` (or double-click) toggles fullscreen, `+` / `-` change the text size.
 
+### KARAOKE / MUSIC switch
+
+The first two buttons of the toolbar run the night:
+
+- **🎤 KARAOKE** — someone is singing: the TV shows the animated lyrics and the voice is reduced to the level set in VOICE.
+- **♪ MUSIC** — breaks or the next singer getting ready: the original song (voice reducer off), no lyrics, and the bar's logo on the TV built from animated particles, with the song name underneath. Load the logo with **LOGO** in the TV group (a PNG with transparent background works best); until then a text logo is shown.
+
 ### Voice reducer (YouTube Music / YouTube)
 
 In the toolbar, **VOICE** removes a percentage of the lead voice (slider, or OFF / 50% / 80% / 100%) while keeping bass, drums panned wide and the rest of the backing track. It runs in the tab, in real time (≈90 ms delay, compensated in the lyrics), and the sound keeps coming out of the laptop. It works on centered lead vocals: wide backing vocals stay, and centered instruments in the voice range (snare, some synths) get softer too. It does not work on Spotify (protected audio).

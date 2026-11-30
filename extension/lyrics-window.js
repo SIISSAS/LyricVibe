@@ -88,6 +88,7 @@ window.__LVX_REMOTE = true;
       state.durationMs = Number(message.durationMs) || 0;
       state.renderedIndex = -2;
       el.title.textContent = message.title || '';
+      document.getElementById('lw-nowplaying').textContent = message.title ? `♪  ${message.title}` : '';
       state.lastPayload = message.payload || null;
       const ov = overlay();
       if (ov && state.lastPayload && state.lines.length) {
@@ -109,6 +110,8 @@ window.__LVX_REMOTE = true;
         rate: Number(message.rate) || 1,
         at: performance.now()
       };
+    } else if (message.type === 'screen') {
+      setScreen(message.screen);
     } else if (message.type === 'control') {
       if (message.action === 'mode') setMode(state.mode === 'theme' ? 'karaoke' : 'theme');
       if (message.action === 'bigger') setScale(state.scale + 0.1);
@@ -244,6 +247,15 @@ window.__LVX_REMOTE = true;
     document.body.classList.toggle('lw-has-status', Boolean(text));
   }
 
+  /* 'lyrics' (someone is singing) or 'logo' (music between singers) */
+  function setScreen(screen) {
+    const logo = screen === 'logo';
+    document.body.classList.toggle('lw-screen-logo', logo);
+    document.documentElement.classList.toggle('lw-screen-logo', logo); // the lyrics renderer lives outside <body>
+    const L = window.LyricVibeLogoScreen;
+    if (L) { if (logo) L.start(); else L.stop(); }
+  }
+
   function setMode(mode, persist = true) {
     state.mode = mode === 'karaoke' ? 'karaoke' : 'theme';
     document.body.classList.toggle('lw-mode-theme', state.mode === 'theme');
@@ -370,6 +382,7 @@ window.__LVX_REMOTE = true;
 
   showStatus('Connecting to the music tab…');
   // content.js loads after this file: hook it up, then connect to the tab
+  if (window.LyricVibeLogoScreen) window.LyricVibeLogoScreen.init(document.getElementById('lw-logo'));
   window.addEventListener('load', () => {
     const ov = overlay();
     if (ov) {

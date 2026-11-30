@@ -31,9 +31,15 @@
   </main>
   <div class="lw-status" id="lw-status"></div>
 
+  <!-- MUSIC mode: animated bar logo between singers -->
+  <div class="lw-logo" id="lw-logo" aria-hidden="true">
+    <div class="lw-nowplaying" id="lw-nowplaying"></div>
+  </div>
+
   <div class="lw-progress"><div class="lw-progress-fill" id="lw-progress"></div></div>
 
   <!-- lyrics-window.js first: it flags REMOTE mode for content.js -->
+  <script src="logo-screen.js"></script>
   <script src="lyrics-window.js"></script>
   <script src="quality.js"></script>
   <script src="content.js"></script>
