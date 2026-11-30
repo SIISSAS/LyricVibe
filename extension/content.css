@@ -2369,3 +2369,4 @@
   flex: 1 0 100%;
   min-height: 1.2em;
 }
+#lvx-root .lvx-vocal-mode { min-width: 84px; border-style: dashed; }

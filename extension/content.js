@@ -319,8 +319,29 @@
   });
   const vocalDb = () => Math.max(0, Math.min(VOCAL_MAX_DB, Number(vocalSlider.value) || 0));
   const vocalText = () => (vocalDb() > 0 ? `VOICE −${vocalDb()} dB` : 'VOICE ORIGINAL');
+  /* DIRECT = filters, no delay, no "watery" sound; SPECTRAL = FFT method,
+     more selective but ~90 ms late and can sound metallic. */
+  let vocalMode = 'direct';
+  try { if (localStorage.getItem('lvxVocalMode') === 'spectral') vocalMode = 'spectral'; } catch (_) {}
+  const vocalModeBtn = document.createElement('button');
+  vocalModeBtn.className = 'lvx-vocal-preset lvx-vocal-mode';
+  const paintVocalMode = () => {
+    vocalModeBtn.textContent = vocalMode === 'direct' ? 'DIRECT' : 'SPECTRAL';
+    vocalModeBtn.title = vocalMode === 'direct'
+      ? 'Direct: no delay, natural sound; centered snare drops a bit too. Click for SPECTRAL.'
+      : 'Spectral: more selective, ~90 ms delay, can sound metallic. Click for DIRECT.';
+  };
+  paintVocalMode();
+  if (Vocals && Vocals.setMode) Vocals.setMode(vocalMode);
+  vocalModeBtn.addEventListener('click', () => {
+    vocalMode = vocalMode === 'direct' ? 'spectral' : 'direct';
+    try { localStorage.setItem('lvxVocalMode', vocalMode); } catch (_) {}
+    paintVocalMode();
+    if (Vocals && Vocals.setMode) Vocals.setMode(vocalMode);
+    applyVocalAmount();
+  });
   vocalSlider.addEventListener('input', () => applyVocalAmount());
-  vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets);
+  vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets, vocalModeBtn);
   const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
   if (!vocalSupported) vocalControls.style.display = 'none';
 
@@ -332,6 +353,7 @@
     musicBtn.classList.toggle('lvx-mode-active', music);
     vocalSlider.disabled = music;
     vocalPresets.forEach((b) => { b.disabled = music; });
+    vocalModeBtn.disabled = music;
     windowBridgeBroadcast({ type: 'screen', screen: music ? 'logo' : 'lyrics' });
     if (Vocals && vocalSupported) {
       // MUSIC = original song; KARAOKE = back to the voice level chosen for singing
@@ -350,7 +372,7 @@
     if (!Vocals) return;
     const ok = await Vocals.setAmount(dbToAmount(db), getMedia());
     if (!ok && db > 0) setHud('Voice reducer could not start on this player', true);
-    else if (db > 0) setHud(`Guide voice −${db} dB · lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
+    else if (db > 0) setHud(vocalMode === 'direct' ? `Guide voice −${db} dB · direct, no delay` : `Guide voice −${db} dB · spectral, lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
     else setHud('Original voice');
     state.currentIndex = -999;
   }

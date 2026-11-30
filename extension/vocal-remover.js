@@ -1,5 +1,6 @@
 /* LyricVibe vocal reducer — real-time, runs in the music tab.
-   Removes a chosen percentage of the lead vocal while trying to keep the
+   Turns the lead vocal down (direct mode: mid/side filters, no delay) or
+   removes a chosen part of it (spectral mode) while trying to keep the
    backing track: STFT center-channel extraction. For every frequency bin it
    measures how much the left and right channels agree (same level, same
    phase = mixed to the center, which is where lead vocals live) and removes
@@ -172,7 +173,42 @@
   }
 
   /* ── Graph: media → (processor | direct) → speakers ── */
-  const graph = { ctx: null, source: null, media: null, proc: null, amount: 0, active: false };
+  /* ── Direct mode: mid/side split, the voice band of the middle is turned
+     down with two shelving filters. No FFT, no added delay, no "watery"
+     sound; the cost is that everything centered in the voice band (snare,
+     centered keys) goes down by the same amount. ── */
+  function createDirect(ctx) {
+    const g = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+    // mono sources are up-mixed to both sides before splitting
+    const input = g(1);
+    input.channelCount = 2; input.channelCountMode = 'explicit'; input.channelInterpretation = 'speakers';
+    const split = ctx.createChannelSplitter(2);
+    input.connect(split);
+    const midL = g(0.5), midR = g(0.5), sideL = g(0.5), sideR = g(-0.5);
+    const mid = g(1), side = g(1), sideNeg = g(-1);
+    const low = ctx.createBiquadFilter(); low.type = 'highshelf'; low.frequency.value = 220; low.gain.value = 0;
+    const high = ctx.createBiquadFilter(); high.type = 'highshelf'; high.frequency.value = 5500; high.gain.value = 0;
+    const merge = ctx.createChannelMerger(2);
+    split.connect(midL, 0); split.connect(sideL, 0);
+    split.connect(midR, 1); split.connect(sideR, 1);
+    midL.connect(mid); midR.connect(mid); sideL.connect(side); sideR.connect(side);
+    mid.connect(low); low.connect(high);
+    high.connect(merge, 0, 0); high.connect(merge, 0, 1);
+    side.connect(merge, 0, 0); side.connect(sideNeg); sideNeg.connect(merge, 0, 1);
+    return {
+      input,
+      output: merge,
+      latencyMs: 0,
+      setDb(db) {
+        const t = ctx.currentTime;
+        low.gain.setTargetAtTime(-db, t, 0.03);          // whole voice band down
+        high.gain.setTargetAtTime(db * 0.85, t, 0.03);   // cymbals / air mostly back
+      }
+    };
+  }
+
+  const graph = { ctx: null, source: null, media: null, proc: null, direct: null, mode: 'direct', amount: 0, active: false };
+  const amountToDb = (a) => (a > 0 ? -20 * Math.log10(Math.max(1e-3, 1 - a)) : 0);
 
   async function ensureContext() {
     if (!graph.ctx) graph.ctx = new (root.AudioContext || root.webkitAudioContext)({ latencyHint: 'playback' });
@@ -184,7 +220,14 @@
     if (!graph.source) return;
     try { graph.source.disconnect(); } catch (_) {}
     try { graph.proc && graph.proc.disconnect(); } catch (_) {}
-    if (graph.amount > 0) {
+    try { graph.direct && graph.direct.output.disconnect(); } catch (_) {}
+    if (graph.amount > 0 && graph.mode === 'direct') {
+      if (!graph.direct) graph.direct = createDirect(graph.ctx);
+      graph.direct.setDb(amountToDb(graph.amount));
+      graph.source.connect(graph.direct.input);
+      graph.direct.output.connect(graph.ctx.destination);
+      graph.active = true;
+    } else if (graph.amount > 0) {
       if (!graph.proc) graph.proc = createProcessor(graph.ctx);
       graph.proc.amount = graph.amount;
       graph.source.connect(graph.proc);
@@ -221,12 +264,21 @@
     return true;
   }
 
+  /** 'direct' (filters, no delay) or 'spectral' (FFT, more selective, ~90 ms). */
+  function setMode(mode) {
+    graph.mode = mode === 'spectral' ? 'spectral' : 'direct';
+    route();
+    return graph.mode;
+  }
+
   root.LyricVibeVocals = {
     setAmount,
+    setMode,
     attach,
+    get mode() { return graph.mode; },
     get amount() { return graph.amount; },
     get media() { return graph.media; },
     /** Extra delay the processed audio has, so lyrics can wait for it. */
-    get latencyMs() { return graph.active && graph.proc ? graph.proc.latencyMs : 0; }
+    get latencyMs() { return graph.active && graph.mode === 'spectral' && graph.proc ? graph.proc.latencyMs : 0; }
   };
 })(typeof globalThis !== 'undefined' ? globalThis : window);
