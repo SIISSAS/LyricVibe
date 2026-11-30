@@ -3,7 +3,8 @@
      CONSTANTS & CONFIG
      ══════════════════════════════════════ */
   const DEFAULT_SYNC_OFFSET_MS = -80;
-  const SYNC_NUDGE_MS = 80;
+  const SYNC_NUDGE_MS = 250;      // one click; Shift = 1 s; hold to repeat
+  const SYNC_NUDGE_BIG_MS = 1000;
   const THEMES = ['samay', 'flow', 'fire', 'neon', 'glass', 'hype', 'soft', 'clean', 'retro', 'elegant', 'aurora', 'matrix', 'vinyl', 'cosmic'];
   const THEME_LABELS = {
     flow: 'FLOW', samay: 'SAMAY', hype: 'HYPE', soft: 'SOFT', neon: 'NEON',
@@ -178,15 +179,29 @@
 
   const syncEarlier = document.createElement('button');
   syncEarlier.className = 'lvx-sync-btn';
-  syncEarlier.textContent = '[ ←';
-  syncEarlier.title = 'Adelantar la letra ([)';
-  syncEarlier.addEventListener('click', () => nudgeSync(-SYNC_NUDGE_MS));
+  syncEarlier.textContent = '◀ ANTES';
+  syncEarlier.title = 'La letra llega tarde: mostrarla antes. Clic = 0,25 s · Shift+clic = 1 s · mantener apretado repite ([)';
+  holdToRepeat(syncEarlier, (big) => nudgeSync(-(big ? SYNC_NUDGE_BIG_MS : SYNC_NUDGE_MS)));
 
   const syncLater = document.createElement('button');
   syncLater.className = 'lvx-sync-btn';
-  syncLater.textContent = '→ ]';
-  syncLater.title = 'Atrasar la letra (])';
-  syncLater.addEventListener('click', () => nudgeSync(SYNC_NUDGE_MS));
+  syncLater.textContent = 'DESPUÉS ▶';
+  syncLater.title = 'La letra se adelanta: mostrarla después. Clic = 0,25 s · Shift+clic = 1 s · mantener apretado repite (])';
+  holdToRepeat(syncLater, (big) => nudgeSync(big ? SYNC_NUDGE_BIG_MS : SYNC_NUDGE_MS));
+
+  function holdToRepeat(btn, fn) {
+    let delay = 0, timer = 0;
+    const stop = () => { clearTimeout(delay); clearInterval(timer); delay = timer = 0; };
+    btn.addEventListener('pointerdown', (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      fn(e.shiftKey);
+      stop();
+      delay = setTimeout(() => { timer = setInterval(() => fn(e.shiftKey), 180); }, 450);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel', 'blur'].forEach((ev) => btn.addEventListener(ev, stop));
+    btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e.shiftKey); } });
+  }
 
   const quickSyncButton = document.createElement('button');
   quickSyncButton.className = 'lvx-quick-sync-btn';
@@ -468,7 +483,7 @@
     try { chrome.storage.local.set({ lvxDockMin: min }); } catch (_) {}
   });
 
-  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls, upNextBtn);
+  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, vocalControls, remoteControls, upNextBtn, stopButton);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -2587,9 +2602,10 @@
       cycleTheme(event.shiftKey ? -1 : 1);
     }
 
-    if (event.key === '[' || event.key === ']') {
+    if (event.key === '[' || event.key === ']' || event.key === '{' || event.key === '}') {
       event.preventDefault();
-      nudgeSync(event.key === '[' ? -SYNC_NUDGE_MS : SYNC_NUDGE_MS);
+      const step = event.shiftKey ? SYNC_NUDGE_BIG_MS : SYNC_NUDGE_MS;
+      nudgeSync(event.key === '[' || event.key === '{' ? -step : step);
     }
 
     if (event.key === '+' || event.key === '=') {
@@ -2656,7 +2672,9 @@
     state.autoCalibrated = true;             // stop auto-calibration fighting the user
     state.offsetWasRestored = true;
     state.syncPreferenceVersion += 1;
-    setHud(`Sync offset ${formatOffset(state.syncOffsetMs)}  ([ earlier / ] later) · saved for this song`);
+    const sec = (Math.abs(state.syncOffsetMs) / 1000).toFixed(2).replace('.', ',');
+    setHud(state.syncOffsetMs === 0 ? 'Letra sin ajuste · guardado para este tema'
+      : `Letra ${sec} s ${state.syncOffsetMs < 0 ? 'antes' : 'después'} · guardado para este tema`);
     state.currentIndex = -999;
 
     // Remember this song's offset so it's perfect next time
@@ -2674,7 +2692,7 @@
    */
   function quickSyncLyrics() {
     if (!state.active || !state.lines.length) {
-      setHud('Auto Sync needs active lyrics first', true, false);
+      setHud('La sincronía automática necesita una letra cargada', true, false);
       return;
     }
 
@@ -2701,7 +2719,7 @@
       try { chrome.storage.local.remove(`lvxOffset:${state.trackKey}`); } catch (_) {}
     }
 
-    setHud(`Auto Sync reset · pace-aware offset ${formatOffset(tempoOffset)} · recalibrating`);
+    setHud(`Ajuste manual borrado · sincronía automática ${formatOffset(tempoOffset)} · recalibrando`);
   }
 
   function trackStorageKey(track) {
@@ -3183,9 +3201,9 @@
     hud.classList.toggle('lvx-warning', isWarning && !isError);
     hud.classList.remove('lvx-dim');
     if (isWarning && !isError) {
-      hudLabel.textContent = 'LYRICVIBE AVISO';
+      hudLabel.textContent = '⚠ AVISO';
     } else {
-      hudLabel.textContent = isError ? 'LYRICVIBE ERROR' : 'LYRICVIBE';
+      hudLabel.textContent = isError ? '✕ ERROR' : 'LYRICVIBE';
     }
     hudText.textContent = text;
     clearTimeout(state.hudTimer);

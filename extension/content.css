@@ -2360,7 +2360,7 @@
 #lvx-root:not([data-lvx-live]) { display: none !important; }
 
 /* ── Stable panel layout: nothing moves when a label or the status text changes ── */
-#lvx-root .lvx-hud-label { min-width: 9.8em; }
+#lvx-root .lvx-hud-label { min-width: 6.6em; }
 #lvx-root .lvx-quality-btn { min-width: 11em; text-align: center; }
 #lvx-root .lvx-vocal-label { min-width: 106px; }
 #lvx-root .lvx-vocal-preset { min-width: 46px; text-align: center; }
