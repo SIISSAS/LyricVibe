@@ -104,7 +104,10 @@ Each track gets a badge in the laptop toolbar (the TV window never shows badges 
 |---|---|
 | ● **KARAOKE OK** | Synced lyrics that match this song |
 | ▲ **CHECK SYNC** | Probably fine, but the length or version differs (e.g. music video intro) |
-| ✕ **NOT SINGABLE** | No timing, no lyrics, instrumental, or a different version of the song |
+| ▲ **NO TIMING** | Lyrics without timestamps (for example YouTube Music's own lyrics): they scroll at an estimated pace |
+| ✕ **NOT SINGABLE** | No lyrics, instrumental, or a different version of the song |
+
+On YouTube Music, when LRCLIB and lyrics.ovh have nothing, LyricVibe uses the lyrics from YouTube Music's own **Lyrics** tab (it opens the tab for a moment to load them and goes back to the tab you had). The song length is read from the player bar, so a stray media element on the page can no longer make a song look like a different version.
 
 Press `K` (or click the badge) to mark a track **VERIFIED** or **MARKED BROKEN** after trying it; the mark is remembered and shows next time the track plays.
 

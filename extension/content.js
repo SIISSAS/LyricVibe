@@ -558,7 +558,37 @@
      MESSAGE LISTENER
      ══════════════════════════════════════ */
   if (typeof chrome === 'undefined' || !chrome.runtime?.onMessage) return; // extension context invalidated
-  if (!REMOTE) chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+
+  /* ── YouTube Music's own lyrics (Lyrics tab), used when LRCLIB and
+     lyrics.ovh have nothing. They have no timing, so they scroll with an
+     estimated pace. The tab only loads its text when opened, so it is
+     opened for a moment and the previous tab is selected again. ── */
+  let lastYtmLyrics = { key: '', text: '' };
+  async function readYouTubeMusicLyrics() {
+    const sel = 'ytmusic-player-page ytmusic-description-shelf-renderer .description, ytmusic-player-page ytmusic-description-shelf-renderer yt-formatted-string.non-expandable';
+    const read = () => { const el = document.querySelector(sel); return el ? el.textContent.trim() : ''; };
+    const hints = getPageHints();
+    const key = `${hints.artist || ''}|${hints.track || ''}`;
+    const tabs = [...document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab')];
+    const lyricsTab = tabs[1];
+    if (!lyricsTab || lyricsTab.getAttribute('aria-disabled') === 'true' || lyricsTab.hasAttribute('disabled')) return '';
+    const prev = tabs.find((t) => t.getAttribute('aria-selected') === 'true') || tabs[0];
+    const before = read();
+    if (prev !== lyricsTab) lyricsTab.click();
+    let text = '';
+    for (let i = 0; i < 40; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      text = read();
+      if (text && (text !== before || i > 15)) break;
+    }
+    if (prev && prev !== lyricsTab) { try { prev.click(); } catch (_) {} }
+    // Never reuse the previous song's text for a different song
+    if (!text || (text === lastYtmLyrics.text && key !== lastYtmLyrics.key)) return '';
+    lastYtmLyrics = { key, text };
+    return text;
+  }
+
+  function onRuntimeMessage(message, sender, sendResponse) {
     if (!message || !message.type) return;
 
     if (message.type === 'LV_GET_HINTS') {
@@ -587,6 +617,27 @@
       state.errorShown = true; // Ensure observer stays active while status is shown
       setHud(message.text || 'Service busy...', false, true, true);
       windowBridgeStatus(message.text || 'Service busy...');
+    }
+
+    if (message.type === 'LV_ERROR' && !message.__ytmTried && location.hostname.includes('music.youtube.com')) {
+      // No lyrics from LRCLIB / lyrics.ovh: try the lyrics YouTube Music shows
+      // in its own Lyrics tab before giving up.
+      const original = message;
+      readYouTubeMusicLyrics().then((text) => {
+        if (text) {
+          const hints = getPageHints();
+          startTrack({
+            ok: true,
+            track: { title: hints.track || '', artist: hints.artist || '', durationMs: hints.duration ? hints.duration * 1000 : 0, playOffsetMs: (hints.currentTime || 0) * 1000 },
+            lyrics: { plain: text, synced: '', provider: 'youtube-music' },
+            match: {},
+            hints
+          });
+        } else {
+          onRuntimeMessage(Object.assign({}, original, { __ytmTried: true }));
+        }
+      }).catch(() => onRuntimeMessage(Object.assign({}, original, { __ytmTried: true })));
+      return;
     }
 
     if (message.type === 'LV_ERROR') {
@@ -667,7 +718,8 @@
     if (message.type === 'LV_STOP') {
       teardown();
     }
-  });
+  }
+  if (!REMOTE) chrome.runtime.onMessage.addListener(onRuntimeMessage);
 
   if (!REMOTE) document.addEventListener('keydown', handleKeys, true);
   window.addEventListener('resize', () => {
@@ -984,6 +1036,10 @@
       hints.artist = textFrom('.byline.ytmusic-player-bar a') ||
         textFrom('ytmusic-player-bar .byline a') ||
         textFrom('ytmusic-player-bar .subtitle a') || '';
+      // The player bar shows "1:23 / 3:45": trust it over the media element
+      const timeInfo = textFrom('ytmusic-player-bar .time-info');
+      const total = timeInfo.includes('/') ? parseTimeString(timeInfo.split('/').pop()) : null;
+      if (total) hints.duration = total / 1000;
       // Try to get album from YouTube Music
       hints.album = textFrom('ytmusic-player-bar .byline a:nth-child(3)') ||
         textFrom('ytmusic-player-bar .subtitle a[href*="browse/"]') || '';
@@ -1308,7 +1364,15 @@
 
   function getMedia() {
     const candidates = [...document.querySelectorAll('video, audio')];
-    return candidates.find((item) => Number.isFinite(item.currentTime) && item.duration) ||
+    const usable = (m) => m && Number.isFinite(m.currentTime);
+    /* YouTube Music can hold more than one media element (previews, the
+       previous track); the song itself is the one inside the player. */
+    if (location.hostname.includes('music.youtube.com')) {
+      const main = document.querySelector('ytmusic-player video, #movie_player video, #song-video video');
+      if (usable(main)) return main;
+    }
+    return candidates.find((item) => usable(item) && item.duration && !item.paused) ||
+      candidates.find((item) => Number.isFinite(item.currentTime) && item.duration) ||
       candidates.find((item) => Number.isFinite(item.currentTime)) ||
       null;
   }
@@ -1501,7 +1565,8 @@
       ? lyrics.plain.split(/\n+/).map((line) => line.trim()).filter(Boolean)
       : [];
 
-    const prepared = prepareLines(synced.length ? synced : fakeTimedLyrics(plain));
+    const untimedDurationMs = Number(track.durationMs || 0) || (payload.hints && payload.hints.duration ? payload.hints.duration * 1000 : 0);
+    const prepared = prepareLines(synced.length ? synced : fakeTimedLyrics(plain, untimedDurationMs));
     const title = [track.artist, track.title].filter(Boolean).join(' — ') || 'Song found';
 
     state.active = true;
@@ -1510,7 +1575,7 @@
     state.currentIndex = -1;
     state.currentMoment = null;
     state.trackTitle = title;
-    state.lyricSource = synced.length ? 'synced' : 'plain fallback';
+    state.lyricSource = synced.length ? 'synced' : (lyrics.provider === 'youtube-music' ? 'YouTube Music lyrics, no timing' : 'plain fallback');
     state.syncOffsetMs = computeAdaptiveSyncOffset(prepared);
     state.trackKey = trackStorageKey(track);
     state.trackDurationMs = Number(track.durationMs || 0) ||
@@ -1712,7 +1777,21 @@
     return Math.max(-180, Math.min(-30, offset));
   }
 
-  function fakeTimedLyrics(lines) {
+  function fakeTimedLyrics(lines, durationMs) {
+    /* Spread untimed lyrics over the song: skip an estimated intro, end a
+       little before the outro, and give each line time by its word count. */
+    if (durationMs > 30000 && lines.length) {
+      const start = Math.min(15000, durationMs * 0.08);
+      const end = durationMs * 0.92;
+      const weights = lines.map((t) => Math.max(2, t.split(/\s+/).filter(Boolean).length));
+      const total = weights.reduce((a, b) => a + b, 0);
+      let acc = 0;
+      return lines.map((text, i) => {
+        const time = Math.round(start + (end - start) * (acc / total));
+        acc += weights[i];
+        return { time, text };
+      });
+    }
     return lines.map((text, index) => {
       const wc = text.split(/\s+/).filter(Boolean).length;
       const interval = Math.max(2200, Math.min(wc * 420, 4200));

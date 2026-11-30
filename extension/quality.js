@@ -53,7 +53,8 @@
     if (match.instrumental) return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Marked as instrumental'] };
     if (!times.length) {
       if (!lyrics.plain) return { level: 'bad', label: 'NO LYRICS', reasons: ['No lyrics found'] };
-      return { level: 'bad', label: 'NOT SINGABLE', reasons: ['Lyrics have no timing — they will not follow the song'] };
+      const fromYtm = lyrics.provider === 'youtube-music';
+      return { level: 'warn', label: 'NO TIMING', reasons: [fromYtm ? 'Lyrics from YouTube Music without timing — the scroll pace is estimated' : 'Lyrics have no timing — the scroll pace is estimated'] };
     }
 
     const actualS = Number(hints.duration) || (Number(track.durationMs) || 0) / 1000;
