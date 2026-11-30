@@ -98,7 +98,7 @@ LyricVibe reads the next tracks of the queue (YouTube Music queue; Spotify when 
 
 ### Karaoke check
 
-Each track gets a badge, in the toolbar and on the lyrics window:
+Each track gets a badge in the laptop toolbar (the TV window never shows badges or status messages):
 
 | Badge | Meaning |
 |---|---|

@@ -254,3 +254,10 @@ body.lw-screen-logo { cursor: none; }
   mix-blend-mode: difference;   /* reads on the light day and the dark night scene */
 }
 html.lw-screen-logo #lvx-root { display: none !important; }
+
+/* The TV shows only the lyrics (or the MUSIC scene): no signs, badges or
+   status messages. The karaoke check and every warning stay on the laptop. */
+.lw-quality,
+.lw-status,
+#lvx-root .lvx-hud,
+#lvx-root .lvx-quality-btn { display: none !important; }

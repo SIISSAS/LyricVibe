@@ -101,6 +101,13 @@
   /* ══════════════════════════════════════
      DOM CONSTRUCTION
      ══════════════════════════════════════ */
+  /* A copy injected by an older or reloaded version of the extension lives in
+     another isolated world, so the check above can't see it: its overlay
+     stays in the page, darkens it and shows a second toolbar. Remove it. */
+  if (!REMOTE) {
+    document.querySelectorAll('#lvx-root').forEach((el) => { try { el.remove(); } catch (_) {} });
+  }
+
   const root = document.createElement('div');
   root.id = 'lvx-root';
   if (REMOTE) root.classList.add('lvx-remote');
