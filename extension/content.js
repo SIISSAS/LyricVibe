@@ -25,6 +25,27 @@
      theme and animation looks the same on the second screen. */
   const REMOTE = window.__LVX_REMOTE === true;
 
+  /* Diagnostics: a short event log of the tab and the floating window.
+     Shift+D copies it so it can be pasted to whoever is fixing a problem. */
+  const diag = [];
+  function dlog(...parts) {
+    if (REMOTE) return;
+    const d = new Date();
+    const ts = d.toTimeString().slice(0, 8) + '.' + String(d.getMilliseconds()).padStart(3, '0');
+    diag.push(ts + ' ' + parts.map((p) => (typeof p === 'string' ? p : JSON.stringify(p))).join(' '));
+    if (diag.length > 400) diag.shift();
+  }
+  function copyDiag() {
+    const text = ['LyricVibe ' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '') + ' · ' + navigator.userAgent, ...diag].join('\n');
+    const done = () => setHud('Diagnóstico copiado: pegalo en el chat');
+    try { navigator.clipboard.writeText(text).then(done, fallback); } catch (_) { fallback(); }
+    function fallback() {
+      const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); done(); } catch (_) { setHud('No se pudo copiar el diagnóstico', true); }
+      ta.remove();
+    }
+  }
+
   /* If overlay already exists, just show it */
   if (window.__lyricVibeOverlay && window.__lyricVibeOverlay.show) {
     /* Only reuse the old overlay if its extension context is still alive.
@@ -368,6 +389,7 @@
 
   function setScreenMode(mode) {
     state.screenMode = mode === 'music' ? 'music' : 'karaoke';
+    dlog('screen', state.screenMode);
     const music = state.screenMode === 'music';
     root.classList.toggle('lvx-music', music);
     karaokeBtn.classList.toggle('lvx-mode-active', !music);
@@ -507,6 +529,10 @@
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">?</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">H</span>',
     '    <span class="lvx-shortcut-desc">Mostrar / ocultar este panel</span>',
+    '  </div>',
+    '  <div class="lvx-shortcut-row">',
+    '    <span class="lvx-key-badge">Shift+D</span>',
+    '    <span class="lvx-shortcut-desc">Copiar diagnóstico (para reportar un problema)</span>',
     '  </div>',
     '</div>',
     '<div class="lvx-shortcuts-footer">Sync offsets are remembered per song</div>',
@@ -721,6 +747,7 @@
       return true;
     }
 
+    if (message.type && message.type.startsWith('LV_') && !['LV_UPCOMING', 'LV_GET_HINTS'].includes(message.type)) dlog('msg', message.type, (message.text || message.message || '').slice(0, 80));
     if (message.type === 'LV_STATUS') {
       cancelLoop();
       clearRevealTimers();
@@ -862,10 +889,12 @@
   if (!REMOTE) chrome.runtime.onConnect.addListener((port) => {
     if (!port || port.name !== 'lvx-window') return;
     windowPorts.add(port);
+    dlog('window-connected');
     root.classList.add('lvx-windowed'); // lyrics live on the other screen: free the player here
     hud.classList.remove('lvx-dim');
     port.onDisconnect.addListener(() => {
       windowPorts.delete(port);
+      dlog('window-disconnected');
       if (!windowPorts.size) {
         stopWindowClock();
         root.classList.remove('lvx-windowed');
@@ -882,7 +911,9 @@
     if (state.artworkUrl) windowBridgeSend(port, { type: 'art', url: state.artworkUrl });
     // The window asks for everything again when it notices it fell out of step
     port.onMessage.addListener((msg) => {
+      if (msg && msg.type === 'log') { dlog('WIN', String(msg.text || '').slice(0, 300)); return; }
       if (!msg || msg.type !== 'resync') return;
+      dlog('resync-request', msg.why || '');
       if (state.active && state.lines.length) windowBridgeSend(port, windowTrackPayload());
       if (state.quality) windowBridgeSend(port, { type: 'quality', quality: state.quality });
       windowBridgeSend(port, { type: 'screen', screen: state.screenMode === 'music' ? 'logo' : 'lyrics' });
@@ -913,6 +944,7 @@
   }
 
   function windowBridgeStatus(text) {
+    dlog('win-status', text);
     if (windowPorts.size) windowBridgeBroadcast({ type: 'status', text });
   }
 
@@ -1618,6 +1650,7 @@
           stabilityTimer = setTimeout(() => {
             const prevKey = lastTrackKey;
             lastTrackKey = pendingKey;
+            dlog('track-change', prevKey, '->', pendingKey);
             
             if (state.isSpotify) {
               try {
@@ -1662,7 +1695,12 @@
     const hookMedia = () => {
       const media = getMedia();
       if (!media || media === mediaHooked) return;
+      dlog('media-element', media.tagName, (media.closest && media.closest('[id]') ? media.closest('[id]').id : ''), 'dur', Math.round(media.duration || 0));
       mediaHooked = media;
+      let seekFrom = 0;
+      media.addEventListener('seeking', () => { dlog('seeking', Math.round(seekFrom), '->', Math.round(media.currentTime)); }, { passive: true });
+      media.addEventListener('timeupdate', () => { seekFrom = media.currentTime; }, { passive: true });
+      ['emptied', 'loadstart', 'waiting', 'stalled'].forEach((evt) => media.addEventListener(evt, () => dlog('media', evt, Math.round(media.currentTime)), { passive: true }));
       ['loadedmetadata', 'durationchange', 'play'].forEach((evt) => {
         media.addEventListener(evt, triggerCheck, { passive: true });
       });
@@ -1692,6 +1730,7 @@
      ══════════════════════════════════════ */
   function startTrack(payload) {
     state.lastPayload = payload;
+    try { dlog('startTrack', (payload.track && payload.track.title) || '', 'synced', ((payload.lyrics && payload.lyrics.synced) || '').length, 'plain', ((payload.lyrics && payload.lyrics.plain) || '').length); } catch (_) {}
     clearRevealTimers();
     cancelLoop();
     stage.textContent = '';
@@ -2522,6 +2561,12 @@
       }
       try { chrome.runtime?.sendMessage({ type: 'LV_CONTENT_STOP' }).catch(() => {}); } catch (_) {}
       teardown();
+      return;
+    }
+
+    if (event.key === 'D' && event.shiftKey && root.isConnected && root.classList.contains('lvx-active')) {
+      event.preventDefault();
+      copyDiag();
       return;
     }
 

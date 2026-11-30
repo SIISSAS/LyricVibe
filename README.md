@@ -147,3 +147,7 @@ The music tab tells the floating window which song and screen it should be showi
 ### Up next list
 
 The **☰ LISTA** button shows or hides the UP NEXT list (remembered). Each YouTube Music queue entry carries a hidden video version of the same song; only the visible one is checked now, so songs no longer appear twice.
+
+### Diagnostics (Shift+D)
+
+With the music tab focused, **Shift+D** copies a short event log (track changes, seeks, media element changes, status messages, and what the floating window saw and repaired) to the clipboard, to paste when reporting a problem.

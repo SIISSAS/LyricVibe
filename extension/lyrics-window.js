@@ -128,6 +128,7 @@ window.__LVX_REMOTE = true;
         try { chrome.windows.getCurrent((win) => { if (win) chrome.windows.remove(win.id); }); } catch (_) { window.close(); }
       }
     } else if (message.type === 'status') {
+      wlog('status received: ' + (message.text || ''));
       const ov = overlay();
       if (ov) { try { ov.clear(); } catch (_) {} }
       state.lines = [];
@@ -257,12 +258,16 @@ window.__LVX_REMOTE = true;
   /* Self-heal: the clock carries what the tab is showing. If this window has
      another song, no lines, a stale screen, or a blank stage while a line
      should be up, ask the tab for everything again (like a seek used to). */
-  function requestResync() {
+  function wlog(text) {
+    try { state.port && state.port.postMessage({ type: 'log', text }); } catch (_) {}
+  }
+
+  function requestResync(why) {
     const now = performance.now();
     if (!state.port || now - state.lastResync < 3000) return;
     state.lastResync = now;
     window.__lvxResyncs = (window.__lvxResyncs || 0) + 1;
-    try { state.port.postMessage({ type: 'resync' }); } catch (_) {}
+    try { state.port.postMessage({ type: 'resync', why: why || '' }); } catch (_) {}
   }
 
   function checkInStep(message) {
@@ -270,7 +275,7 @@ window.__LVX_REMOTE = true;
     if (message.screen && message.screen !== state.screen) { setScreen(message.screen); }
     if (n > 0 && (n !== state.lines.length || (message.key || '') !== state.trackKey ||
         document.body.classList.contains('lw-has-status'))) {
-      requestResync();
+      requestResync(`out of step: tab ${n} lines "${message.key}", window ${state.lines.length} lines "${state.trackKey}", status=${document.body.classList.contains('lw-has-status')}`);
       return;
     }
     if (state.mode !== 'theme' || state.screen === 'logo' || !state.lines.length || message.paused) {
@@ -291,12 +296,13 @@ window.__LVX_REMOTE = true;
     if (performance.now() - state.blankSince > 1500) {
       state.blankSince = 0;
       window.__lvxHeals = (window.__lvxHeals || 0) + 1;
+      wlog(`blank stage healed: ms=${Math.round(ms)} line#${i} "${(line.text || '').slice(0, 30)}" root=${rootEl ? getComputedStyle(rootEl).display + '/' + getComputedStyle(rootEl).visibility : 'none'} html="${document.documentElement.className}" body="${document.body.className}" stageText=${stage ? stage.textContent.length : -1} stageVis=${stage ? getComputedStyle(stage).visibility + '/' + getComputedStyle(stage).opacity : '-'}`);
       setScreen(state.screen); // re-apply the screen classes too
       const ov = overlay();
       if (ov && state.lastPayload) {
         try { ov.clear(); ov.startTrack(state.lastPayload); } catch (_) {}
       }
-      requestResync();
+      requestResync('blank stage');
     }
   }
 
