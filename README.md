@@ -77,6 +77,10 @@ Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
 - **Laptop controls:** while the window is open, the toolbar stays visible in the tab with a **TV** group (STYLE, A−, A+, fullscreen), so you drive the second screen without touching it.
 - `F` (or double-click) toggles fullscreen, `+` / `-` change the text size.
 
+### Voice reducer (YouTube Music / YouTube)
+
+In the toolbar, **VOICE** removes a percentage of the lead voice (slider, or OFF / 50% / 80% / 100%) while keeping bass, drums panned wide and the rest of the backing track. It runs in the tab, in real time (≈90 ms delay, compensated in the lyrics), and the sound keeps coming out of the laptop. It works on centered lead vocals: wide backing vocals stay, and centered instruments in the voice range (snare, some synths) get softer too. It does not work on Spotify (protected audio).
+
 ### Playlists
 
 LyricVibe reads the next tracks of the queue (YouTube Music queue; Spotify when the Queue panel is open; SoundCloud queue panel), looks up their lyrics ahead of time and shows an **UP NEXT · KARAOKE CHECK** list with a badge per track. When a pre-checked track starts, its lyrics load from cache with no network wait.

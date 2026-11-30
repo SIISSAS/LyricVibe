@@ -2224,3 +2224,44 @@
 #lvx-root.lvx-remote .lvx-shortcuts-panel {
   display: none !important;
 }
+
+/* ── In-tab text size / see-through (not needed while the TV shows lyrics) ── */
+.lvx-local-controls { display: flex; gap: 4px; }
+#lvx-root.lvx-windowed .lvx-local-controls { display: none; }
+
+/* ── Vocal reducer ── */
+.lvx-vocal-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+.lvx-vocal-label {
+  min-width: 70px;
+  color: #b9a7ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.lvx-vocal-controls.lvx-vocal-on .lvx-vocal-label { color: #d9ccff; text-shadow: 0 0 8px rgba(185,167,255,0.6); }
+.lvx-vocal-slider {
+  width: 110px;
+  accent-color: #b9a7ff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-vocal-preset {
+  border: 1px solid rgba(185,167,255,0.45);
+  border-radius: 5px;
+  background: rgba(185,167,255,0.08);
+  color: #e4dcff;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-vocal-preset:hover { background: rgba(185,167,255,0.2); }
+#lvx-root .lvx-hud { flex-wrap: wrap; }

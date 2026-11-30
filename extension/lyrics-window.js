@@ -114,6 +114,9 @@ window.__LVX_REMOTE = true;
       if (message.action === 'bigger') setScale(state.scale + 0.1);
       if (message.action === 'smaller') setScale(state.scale - 0.1);
       if (message.action === 'fullscreen') toggleFullscreen();
+      if (message.action === 'close') {
+        try { chrome.windows.getCurrent((win) => { if (win) chrome.windows.remove(win.id); }); } catch (_) { window.close(); }
+      }
     } else if (message.type === 'status') {
       const ov = overlay();
       if (ov) { try { ov.clear(); } catch (_) {} }
@@ -245,7 +248,6 @@ window.__LVX_REMOTE = true;
     state.mode = mode === 'karaoke' ? 'karaoke' : 'theme';
     document.body.classList.toggle('lw-mode-theme', state.mode === 'theme');
     document.body.classList.toggle('lw-mode-karaoke', state.mode === 'karaoke');
-    document.getElementById('lw-mode').textContent = state.mode === 'theme' ? 'STYLE: THEME' : 'STYLE: KARAOKE';
     if (persist) {
       try { chrome.storage.local.set({ [MODE_KEY]: state.mode }); } catch (_) {}
     }
@@ -302,11 +304,8 @@ window.__LVX_REMOTE = true;
     }
   }
 
-  document.getElementById('lw-bigger').addEventListener('click', () => setScale(state.scale + 0.1));
-  document.getElementById('lw-smaller').addEventListener('click', () => setScale(state.scale - 0.1));
-  document.getElementById('lw-fullscreen').addEventListener('click', toggleFullscreen);
-  document.getElementById('lw-mode').addEventListener('click', () => setMode(state.mode === 'theme' ? 'karaoke' : 'theme'));
-  document.addEventListener('dblclick', toggleFullscreen);
+  // No buttons on the TV: everything is driven from the laptop toolbar.
+  // (Keyboard shortcuts stay as a fallback if someone is at the TV.)
 
   document.addEventListener('keydown', (event) => {
     if (event.key === 'f' || event.key === 'F') { event.preventDefault(); toggleFullscreen(); }

@@ -189,10 +189,77 @@
     makeRemoteBtn('STYLE', 'Switch the TV between the plugin theme and the karaoke view', 'mode'),
     makeRemoteBtn('A−', 'Smaller text on the TV', 'smaller'),
     makeRemoteBtn('A+', 'Bigger text on the TV', 'bigger'),
-    makeRemoteBtn('⛶', 'Fullscreen on/off on the TV', 'fullscreen')
+    makeRemoteBtn('⛶', 'Fullscreen on/off on the TV', 'fullscreen'),
+    makeRemoteBtn('✕ TV', 'Close the lyrics window on the TV', 'close')
   );
 
-  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, windowButton, helpButton, stopButton, remoteControls);
+  /* Text size + see-through for the in-tab lyrics (hidden while the TV shows them) */
+  const localControls = document.createElement('div');
+  localControls.className = 'lvx-local-controls';
+  const makeLocalBtn = (label, title, fn) => {
+    const b = document.createElement('button');
+    b.className = 'lvx-sync-btn';
+    b.textContent = label;
+    b.title = title;
+    b.addEventListener('click', fn);
+    return b;
+  };
+  localControls.append(
+    makeLocalBtn('A−', 'Smaller text (-)', () => setFontScale(state.fontScale - 0.1)),
+    makeLocalBtn('A+', 'Bigger text (+)', () => setFontScale(state.fontScale + 0.1)),
+    makeLocalBtn('◐', 'See-through mode (B)', () => toggleLiteMode())
+  );
+
+  /* Vocal reducer (YouTube / YouTube Music): % of the lead voice removed,
+     processed in this tab; audio keeps coming out of this computer. */
+  const Vocals = window.LyricVibeVocals || null;
+  const vocalControls = document.createElement('div');
+  vocalControls.className = 'lvx-vocal-controls';
+  const vocalLabel = document.createElement('span');
+  vocalLabel.className = 'lvx-vocal-label';
+  vocalLabel.textContent = 'VOICE −0%';
+  const vocalSlider = document.createElement('input');
+  vocalSlider.type = 'range';
+  vocalSlider.min = '0';
+  vocalSlider.max = '100';
+  vocalSlider.step = '5';
+  vocalSlider.value = '0';
+  vocalSlider.className = 'lvx-vocal-slider';
+  vocalSlider.title = 'How much of the lead voice to remove (0% = original song)';
+  const vocalPresets = [0, 50, 80, 100].map((v) => {
+    const b = document.createElement('button');
+    b.className = 'lvx-vocal-preset';
+    b.textContent = v === 0 ? 'OFF' : `${v}%`;
+    b.title = v === 0 ? 'Original voice' : `Remove ${v}% of the voice`;
+    b.addEventListener('click', () => { vocalSlider.value = String(v); applyVocalAmount(); });
+    return b;
+  });
+  vocalSlider.addEventListener('input', () => applyVocalAmount());
+  vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets);
+  const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
+  if (!vocalSupported) vocalControls.style.display = 'none';
+
+  async function applyVocalAmount() {
+    const pct = Number(vocalSlider.value) || 0;
+    vocalLabel.textContent = `VOICE −${pct}%`;
+    vocalControls.classList.toggle('lvx-vocal-on', pct > 0);
+    if (!Vocals) return;
+    const ok = await Vocals.setAmount(pct / 100, getMedia());
+    if (!ok && pct > 0) setHud('Voice reducer could not start on this player', true);
+    else if (pct > 0) setHud(`Voice reduced ${pct}% · lyrics delayed ${Math.round(Vocals.latencyMs)} ms to match`);
+    else setHud('Original voice');
+    state.currentIndex = -999;
+  }
+
+  /* If the player swaps its media element, re-attach the reducer */
+  if (vocalSupported) {
+    setInterval(() => {
+      const m = getMedia();
+      if (Vocals.amount > 0 && m && m !== Vocals.media) Vocals.attach(m);
+    }, 2000);
+  }
+
+  hud.append(hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -1748,7 +1815,9 @@
     const media = getMedia();
     if (media && Number.isFinite(media.currentTime) && media.duration > 0) {
       state.playbackRate = media.playbackRate || 1;
-      return media.currentTime * 1000;
+      // Voice reducer delays the audio slightly: lyrics wait for it
+      const vocalDelay = (window.LyricVibeVocals && window.LyricVibeVocals.media === media) ? window.LyricVibeVocals.latencyMs : 0;
+      return media.currentTime * 1000 - vocalDelay;
     }
 
     // Pure fallback (no media element found)
