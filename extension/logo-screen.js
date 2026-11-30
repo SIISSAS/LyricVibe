@@ -346,13 +346,13 @@
   function toCanvas(img) {
     const c = document.createElement('canvas');
     c.width = img.width; c.height = img.height;
-    c.getContext('2d').drawImage(img, 0, 0);
+    c.getContext('2d', { willReadFrequently: true }).drawImage(img, 0, 0);
     return c;
   }
 
   /* Crop transparent margins so sizes and jumps match what you see */
   function trim(c) {
-    const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+    const d = c.getContext('2d', { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
     let x0 = c.width, y0 = c.height, x1 = 0, y1 = 0;
     for (let y = 0; y < c.height; y += 2) {
       for (let x = 0; x < c.width; x += 2) {
@@ -372,7 +372,7 @@
   function recolor(img, pal) {
     const c = document.createElement('canvas');
     c.width = img.width; c.height = img.height;
-    const x = c.getContext('2d');
+    const x = c.getContext('2d', { willReadFrequently: true });
     x.drawImage(img, 0, 0);
     if (pal === PALETTES[0]) return c;
     const id = x.getImageData(0, 0, c.width, c.height);
