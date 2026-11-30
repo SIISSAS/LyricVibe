@@ -82,7 +82,7 @@ Press `W` (or the **⧉ WINDOW** button) to open the lyrics in their own window.
 The first two buttons of the toolbar run the night:
 
 - **🎤 KARAOKE** — someone is singing: the TV shows the animated lyrics and the voice is reduced to the level set in VOICE.
-- **♪ MUSIC** — breaks or the next singer getting ready: the original song (voice reducer off), no lyrics, and a grey pixel-art endless runner on the TV. A Giganotosaurus carolinii with headphones and a mic runs, jumps, ducks, roars and headbangs by itself over cacti, dancing zombies, other dinosaurs and the Korotey logos (in color; the circular one rotates through palettes, only colors change). An Argentinosaurus huinculensis walks behind among pehuenes; pterodactyls, flying saucers, a rainbow cat, birds, a hot-air balloon, meteors, Argentine pennants, hearts and a plane towing "LAS MALVINAS SON ARGENTINAS" cross the sky. The score runs in the corner and a blinking sign below the ground reads "ESPERANDO PRÓXIMO CANTANTE...". The scene never stops: 35 random events come from a shuffled bag, never twice in a row. All characters are original pixel art drawn on canvas (no network or fonts needed). **LOGO** (TV group) adds your own image as an obstacle; **↺** removes it.
+- **♪ MUSIC** — breaks or the next singer getting ready: the original song (voice reducer off), no lyrics, and a grey pixel-art endless runner on the TV. A Giganotosaurus carolinii with headphones and a mic runs, jumps, ducks, roars and headbangs by itself over cacti, dancing zombies, other dinosaurs and the Korotey logos (in color; the circular one rotates through palettes, only colors change). An Argentinosaurus huinculensis walks behind among pehuenes; pterodactyls, flying saucers, a rainbow cat, birds, a hot-air balloon, meteors, Argentine pennants, hearts and a plane towing "LAS MALVINAS SON ARGENTINAS" cross the sky. The score runs in the corner and a blinking sign below the ground reads "ESPERANDO PRÓXIMO CANTANTE...". The scene never stops: 35 random events come from a shuffled bag, never twice in a row. All characters are original pixel art drawn on canvas (no network or fonts needed). 
 
 ### Control panel
 
@@ -143,3 +143,7 @@ MIT licensed · Lyrics from [LRCLIB](https://lrclib.net)
 ### Floating window self-repair
 
 The music tab tells the floating window which song and screen it should be showing every 200 ms. If the window falls out of step (another song, no lines, a stale MUSIC screen, or a blank stage while a line should be up for more than 1.5 s), it rebuilds the lyrics by itself and asks the tab for everything again, the same way a seek used to fix it.
+
+### Up next list
+
+The **☰ LISTA** button shows or hides the UP NEXT list (remembered). Each YouTube Music queue entry carries a hidden video version of the same song; only the visible one is checked now, so songs no longer appear twice.

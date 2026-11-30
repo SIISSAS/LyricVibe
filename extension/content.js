@@ -180,6 +180,26 @@
   windowButton.className = 'lvx-window-btn';
   windowButton.textContent = '⧉ VENTANA';
   windowButton.title = 'Abrir la letra en una ventana flotante para la TV o segunda pantalla (W)';
+  const upNextBtn = document.createElement('button');
+  upNextBtn.className = 'lvx-sync-btn lvx-upnext-btn';
+  upNextBtn.textContent = '☰ LISTA';
+  const paintUpNextBtn = () => {
+    upNextBtn.classList.toggle('lvx-upnext-off', Boolean(state.upNextHidden));
+    upNextBtn.title = state.upNextHidden ? 'Mostrar la lista de próximos temas' : 'Ocultar la lista de próximos temas';
+  };
+  upNextBtn.addEventListener('click', () => {
+    state.upNextHidden = !state.upNextHidden;
+    try { chrome.storage.local.set({ lvxUpNextHidden: state.upNextHidden }); } catch (_) {}
+    paintUpNextBtn();
+    upNext.hidden = state.upNextHidden || !state.upcoming.length;
+  });
+  try {
+    chrome.storage.local.get('lvxUpNextHidden', (res) => {
+      state.upNextHidden = Boolean(res && res.lvxUpNextHidden);
+      paintUpNextBtn();
+      if (state.upNextHidden) upNext.hidden = true;
+    });
+  } catch (_) { paintUpNextBtn(); }
   windowButton.addEventListener('click', () => openLyricsWindow());
 
   const qualityButton = document.createElement('button');
@@ -233,7 +253,8 @@
     try { chrome.storage.local.remove('lvxBarLogo'); } catch (_) {}
     setHud('MUSIC mode: built-in Korotey logos');
   });
-  remoteControls.append(logoBtn, logoResetBtn, logoInput);
+  // LOGO / ↺ buttons removed: the MUSIC scene (dinosaur runner) is enough
+  void logoBtn; void logoResetBtn;
 
   function saveBarLogo(file) {
     const reader = new FileReader();
@@ -422,7 +443,7 @@
     try { chrome.storage.local.set({ lvxDockMin: min }); } catch (_) {}
   });
 
-  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls);
+  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, stopButton, vocalControls, remoteControls, upNextBtn);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -1031,14 +1052,20 @@
     const push = (track, artist, duration) => {
       track = cleanText(track || '');
       artist = cleanText(artist || '');
-      if (track && out.length < max) out.push({ track, artist, duration: duration || null });
+      if (!track || out.length >= max) return;
+      const last = out[out.length - 1];
+      if (last && normalize(last.track) === normalize(track) && normalize(last.artist) === normalize(artist)) return; // same song twice in a row
+      out.push({ track, artist, duration: duration || null });
     };
     try {
       const host = location.hostname;
       if (host.includes('music.youtube.com')) {
         // The queue lives in the player page (ytmusic-player-queue). Some
         // items are wrapped in ytmusic-playlist-panel-video-wrapper-renderer.
-        const items = [...document.querySelectorAll('ytmusic-player-queue ytmusic-player-queue-item')];
+        // Each queue entry can hold the song AND its video version (the
+        // hidden #counterpart-renderer): keep only the primary one.
+        const items = [...document.querySelectorAll('ytmusic-player-queue ytmusic-player-queue-item')]
+          .filter((it) => !it.closest('#counterpart-renderer'));
         const current = items.findIndex((it) => it.hasAttribute('selected') || it.getAttribute('play-button-state') === 'playing' || it.getAttribute('play-button-state') === 'paused');
         if (current >= 0) {
           items.slice(current + 1).forEach((it) => {
@@ -1091,7 +1118,7 @@
     state.upcoming = items || [];
     upNext.textContent = '';
     if (!state.upcoming.length) { upNext.hidden = true; return; }
-    upNext.hidden = false;
+    upNext.hidden = Boolean(state.upNextHidden);
     const head = document.createElement('div');
     head.className = 'lvx-upnext-head';
     head.textContent = 'PRÓXIMOS · CONTROL KARAOKE';
