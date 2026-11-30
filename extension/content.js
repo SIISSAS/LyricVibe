@@ -203,6 +203,22 @@
     btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(e.shiftKey); } });
   }
 
+  /* How far the lyrics are moved right now (− = shown earlier, + = later) */
+  const offsetBadge = document.createElement('span');
+  offsetBadge.className = 'lvx-offset-badge';
+  offsetBadge.textContent = '0,00 s';
+  offsetBadge.title = 'Corrimiento de la letra en este tema: − = antes, + = después';
+  let lastBadgeMs = null;
+  function paintOffsetBadge() {
+    const ms = Math.round(state.syncOffsetMs || 0);
+    if (ms === lastBadgeMs) return;
+    lastBadgeMs = ms;
+    const sec = (Math.abs(ms) / 1000).toFixed(2).replace('.', ',');
+    offsetBadge.textContent = ms === 0 ? '0,00 s' : `${ms < 0 ? '−' : '+'}${sec} s`;
+    offsetBadge.dataset.dir = ms < 0 ? 'early' : ms > 0 ? 'late' : '';
+  }
+  setInterval(paintOffsetBadge, 300);
+
   const quickSyncButton = document.createElement('button');
   quickSyncButton.className = 'lvx-quick-sync-btn';
   quickSyncButton.textContent = '⟳ SINCRO';
@@ -483,7 +499,13 @@
     try { chrome.storage.local.set({ lvxDockMin: min }); } catch (_) {}
   });
 
-  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, hudText, syncEarlier, syncLater, quickSyncButton, themeButton, localControls, windowButton, helpButton, vocalControls, remoteControls, upNextBtn, stopButton);
+  /* Three fixed rows: lyrics timing · voice · screens. The status text sits
+     on its own last line. Nothing changes row when a label changes. */
+  const rowBreak = () => { const b = document.createElement('span'); b.className = 'lvx-row-break'; return b; };
+  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, syncEarlier, offsetBadge, syncLater, quickSyncButton, themeButton,
+    rowBreak(), vocalControls,
+    rowBreak(), windowButton, remoteControls, localControls, upNextBtn, helpButton, stopButton,
+    hudText);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -564,6 +586,15 @@
   root.append(stage, preview, progress, dock, shortcutsPanel);
   document.documentElement.appendChild(root);
 
+  /* The up-next list floats above the panel (below it when the panel sits
+     near the top), so its rows never push the buttons around. */
+  function placeUpNext() {
+    const r = hud.getBoundingClientRect();
+    upNext.classList.toggle('lvx-upnext-below', r.top < 280);
+  }
+  window.addEventListener('resize', placeUpNext);
+  setTimeout(placeUpNext, 500);
+
   /* Dragging the panel */
   (() => {
     let drag = null;
@@ -574,6 +605,7 @@
       dock.style.left = `${x}px`;
       dock.style.top = `${y}px`;
       dock.style.bottom = 'auto';
+      placeUpNext();
       return { x, y };
     };
     dragHandle.addEventListener('pointerdown', (e) => {
