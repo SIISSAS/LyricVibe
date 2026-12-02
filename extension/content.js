@@ -894,20 +894,27 @@
       return res.ok ? await res.json() : null;
     } finally { clearTimeout(timer); }
   }
+  let ytmLyricsInfo = '';   // what the last lookup found, for the diagnostic log
   async function readYouTubeMusicTimedLyrics() {
     if (!location.hostname.includes('music.youtube.com')) return '';
     const videoId = ytmVideoId();
-    if (!videoId) return '';
+    if (!videoId) { ytmLyricsInfo = 'no video id'; return ''; }
     if (ytmTimedCache.has(videoId)) return ytmTimedCache.get(videoId);
     let lrc = '';
+    let failed = false;
     try {
       const next = await ytmApi('next', { videoId, context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241106.01.00', hl: 'es' } } });
+      if (!next) { failed = true; ytmLyricsInfo = 'next: no answer'; }
       const match = next && JSON.stringify(next).match(/"(MPLYt[A-Za-z0-9_-]+)"/);
+      if (next && !match) ytmLyricsInfo = 'YouTube Music has no lyrics for this video';
       if (match) {
         const browse = await ytmApi('browse', { browseId: match[1], context: { client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.21.50', hl: 'es' } } });
-        const shelf = findKey(browse, 'musicDescriptionShelfRenderer');
-        const runs = shelf && shelf.description && shelf.description.runs;
-        if (Array.isArray(runs)) ytmPlainCache.set(videoId, runs.map((r) => r && r.text || '').join('').trim());
+        const readPlain = (obj) => {
+          const shelf = findKey(obj, 'musicDescriptionShelfRenderer');
+          const runs = shelf && shelf.description && shelf.description.runs;
+          return Array.isArray(runs) ? runs.map((r) => r && r.text || '').join('').trim() : '';
+        };
+        let plain = readPlain(browse);
         const timed = findKey(browse, 'timedLyricsData');
         if (Array.isArray(timed) && timed.length > 2) {
           lrc = timed.map((l) => {
@@ -916,9 +923,17 @@
             return Number.isFinite(start) ? `${msToLrc(start)}${text}` : '';
           }).filter(Boolean).join('\n');
         }
+        if (!plain && !lrc) {
+          // the web client returns the untimed text (the one in the Lyrics tab)
+          const web = await ytmApi('browse', { browseId: match[1], context: { client: { clientName: 'WEB_REMIX', clientVersion: '1.20241106.01.00', hl: 'es' } } });
+          if (!web && !browse) failed = true;
+          plain = readPlain(web);
+        }
+        if (plain) ytmPlainCache.set(videoId, plain);
+        ytmLyricsInfo = lrc ? 'timed' : plain ? 'untimed text' : (failed ? 'browse: no answer' : 'no lyrics text');
       }
-    } catch (_) { lrc = ''; }
-    ytmTimedCache.set(videoId, lrc);
+    } catch (e) { failed = true; lrc = ''; ytmLyricsInfo = 'error ' + String(e && e.message || e).slice(0, 60); }
+    if (!failed) ytmTimedCache.set(videoId, lrc);   // network failures are retried
     return lrc;
   }
   function startYtmLyrics(lrc, plainText) {
@@ -994,13 +1009,21 @@
       return;
     }
     let reference = ytmPlainCache.get(videoId) || '';
+    if (!reference && !ytmTimedCache.has(videoId) && !payload.__ytmRetried) {
+      // the lookup failed (slow or no connection): try once more in a few seconds
+      dlog('lyrics-check', 'YouTube Music lookup failed:', ytmLyricsInfo, '— retry in 5 s');
+      payload.__ytmRetried = true;
+      setTimeout(() => { if (state.lastPayload === payload) verifyAgainstYouTubeMusic(payload).catch(() => {}); }, 5000);
+      return;
+    }
     if (!reference) {
       // only if the Lyrics tab is already open: never switch tabs on the operator
       const el = document.querySelector('ytmusic-player-page ytmusic-description-shelf-renderer .description, ytmusic-player-page ytmusic-description-shelf-renderer yt-formatted-string.non-expandable');
       const tabs = [...document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab')];
       if (el && tabs[1] && tabs[1].getAttribute('aria-selected') === 'true') reference = el.textContent.trim();
     }
-    if (!reference || ytmVideoId() !== videoId || state.lastPayload !== payload) return;
+    if (!reference) { dlog('lyrics-check', 'nothing to compare with:', ytmLyricsInfo); return; }
+    if (ytmVideoId() !== videoId || state.lastPayload !== payload) return;
     const sim = lyricSimilarity(reference, lyrics.synced || lyrics.plain || '');
     dlog('lyrics-check', 'similarity', sim === null ? 'n/a' : sim.toFixed(2));
     if (sim !== null && sim < LYRIC_MATCH_MIN) {
