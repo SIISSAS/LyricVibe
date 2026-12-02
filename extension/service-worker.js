@@ -536,7 +536,7 @@ async function prefetchUpcoming(tabId, items, host) {
     title: String(it.track || ''),
     artist: String(it.artist || ''),
     level: 'pending',
-    label: 'CHECKING',
+    label: 'REVISANDO',
     reasons: []
   }));
   sendToTab(tabId, { type: 'LV_UPCOMING', items: out });
@@ -554,7 +554,7 @@ async function prefetchUpcoming(tabId, items, host) {
 
     let quality;
     if (result && result.apiError) {
-      quality = { level: 'unknown', label: 'NOT CHECKED', reasons: ['Lyrics server busy — will check when it plays'] };
+      quality = { level: 'unknown', label: 'SIN REVISAR', reasons: ['Servidor de letras ocupado: se revisa cuando suene'] };
     } else if (result && result.ok && hasUsableLyrics(result)) {
       quality = LyricVibeQuality.assess(result, { isYouTube });
     } else {

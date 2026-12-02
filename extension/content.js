@@ -818,6 +818,39 @@
   /* Universal track-change observer: auto-refresh when song changes
      on ANY supported platform (YouTube Music, SoundCloud, Spotify, etc.) */
   if (!REMOTE) setupTrackChangeObserver();
+  if (!REMOTE && location.hostname.includes('music.youtube.com')) startLyricsWatchdog();
+
+  /* Lyrics watchdog (YouTube Music): when a new song has been playing for a
+     few seconds and the lyrics shown still belong to no song or to the
+     previous one, ask for them again (what a manual seek used to fix).
+     At most two retries per song. */
+  function pageTrackKey() {
+    const h = getPageHints();
+    const t = (h.track || '').trim().toLowerCase();
+    return t ? `${t}|${(h.artist || '').trim().toLowerCase()}` : '';
+  }
+  function startLyricsWatchdog() {
+    let retryKey = '', retries = 0, lastRetryAt = 0;
+    setInterval(() => {
+      const listening = state.active || state.errorShown;
+      const media = getMedia();
+      if (!listening || !media || media.paused || state.screenMode === 'music') return;
+      if ((media.currentTime || 0) < 6) return;
+      const key = pageTrackKey();
+      if (!key) return;
+      // lyrics are loaded for this song: make sure the tab loop is running
+      if (state.active && state.lines.length && state.startedForPageKey === key) {
+        if (!state.rafId && !state.errorShown) startLoop();
+        return;
+      }
+      if (key !== retryKey) { retryKey = key; retries = 0; }
+      if (retries >= 2 || performance.now() - lastRetryAt < 8000) return;
+      retries += 1;
+      lastRetryAt = performance.now();
+      dlog('watchdog', 'no lyrics for', key, 'shown:', state.startedForPageKey || '-', 'active', state.active, 'retry', retries);
+      try { chrome.runtime?.sendMessage({ type: 'LV_TRACK_CHANGED', prevKey: '' }).catch(() => {}); } catch (_) {}
+    }, 2000);
+  }
 
   /* ══════════════════════════════════════
      MESSAGE LISTENER
@@ -1996,6 +2029,15 @@
      ══════════════════════════════════════ */
   function startTrack(payload) {
     state.lastPayload = payload;
+    if (!REMOTE) {
+      state.startedForPageKey = pageTrackKey();
+      // safety: send the new lyrics to the TV window again a moment later,
+      // in case a late status message wiped them there
+      clearTimeout(state.rebroadcastTimer);
+      state.rebroadcastTimer = setTimeout(() => {
+        if (state.lastPayload === payload && state.active && state.lines.length && windowPorts.size) windowBridgeBroadcast(windowTrackPayload());
+      }, 2000);
+    }
     try { dlog('startTrack', (payload.track && payload.track.title) || '', 'synced', ((payload.lyrics && payload.lyrics.synced) || '').length, 'plain', ((payload.lyrics && payload.lyrics.plain) || '').length); } catch (_) {}
     clearRevealTimers();
     cancelLoop();
