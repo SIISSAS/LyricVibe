@@ -234,6 +234,7 @@
   const windowButton = document.createElement('button');
   windowButton.className = 'lvx-window-btn';
   windowButton.textContent = '⧉ VENTANA';
+  windowButton.classList.add('lvx-win-main');
   windowButton.title = 'Abrir la letra en una ventana flotante para la TV o segunda pantalla (W)';
   const upNextBtn = document.createElement('button');
   upNextBtn.className = 'lvx-sync-btn lvx-upnext-btn';
@@ -349,7 +350,6 @@
   localControls.append(
     makeLocalBtn('A−', 'Letra más chica (-)', () => setFontScale(state.fontScale - 0.1)),
     makeLocalBtn('A+', 'Letra más grande (+)', () => setFontScale(state.fontScale + 0.1)),
-    makeLocalBtn('TRANSP.', 'Modo transparente (B)', () => toggleLiteMode())
   );
   const lyricsHereBtn = makeLocalBtn('👁 LETRA ACÁ', 'Mostrar también la letra sobre esta página (la oscurece). Apagado = la página queda clara', () => setLyricsHere(!state.lyricsHere));
   localControls.prepend(lyricsHereBtn);
@@ -502,10 +502,10 @@
   /* Three fixed rows: lyrics timing · voice · screens. The status text sits
      on its own last line. Nothing changes row when a label changes. */
   const rowBreak = () => { const b = document.createElement('span'); b.className = 'lvx-row-break'; return b; };
-  hud.append(dragHandle, minButton, modeSwitch, hudLabel, qualityButton, syncEarlier, offsetBadge, syncLater, quickSyncButton, themeButton,
+  hud.append(dragHandle, minButton, modeSwitch, qualityButton, syncEarlier, offsetBadge, syncLater, quickSyncButton,
     rowBreak(), vocalControls,
-    rowBreak(), windowButton, remoteControls, localControls, upNextBtn, helpButton, stopButton,
-    hudText);
+    rowBreak(), windowButton, remoteControls, localControls, themeButton, upNextBtn, helpButton, stopButton,
+    hudLabel, hudText);
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -593,6 +593,24 @@
     upNext.classList.toggle('lvx-upnext-below', r.top < 280);
   }
   window.addEventListener('resize', placeUpNext);
+
+  /* The panel is drawn at one fixed size and scaled down as a whole on a
+     narrow window, so its rows never re-flow and buttons keep their place. */
+  const PANEL_W = 860;
+  function fitPanel() {
+    const z = Math.min(1, (window.innerWidth - 24) / PANEL_W);
+    const zoom = String(Math.max(0.55, Math.round(z * 100) / 100));
+    hud.style.zoom = zoom;
+    upNext.style.zoom = zoom;
+    // keep the whole panel on screen after a resize
+    requestAnimationFrame(() => {
+      const r = dock.getBoundingClientRect();
+      if (r.right > window.innerWidth) dock.style.left = `${Math.max(0, window.innerWidth - r.width - 8)}px`;
+      if (r.bottom > window.innerHeight && dock.style.top) dock.style.top = `${Math.max(0, window.innerHeight - r.height - 8)}px`;
+    });
+  }
+  window.addEventListener('resize', fitPanel);
+  fitPanel();
   setTimeout(placeUpNext, 500);
 
   /* Dragging the panel */

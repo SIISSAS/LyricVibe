@@ -2404,7 +2404,7 @@
   width: min(400px, calc(100vw - 32px));
 }
 #lvx-root .lvx-dock .lvx-upnext.lvx-upnext-below { bottom: auto; top: calc(100% + 8px) !important; }
-#lvx-root .lvx-theme-btn { min-width: 6.6em; text-align: center; }
+#lvx-root .lvx-theme-btn { min-width: 8em; text-align: center; }
 #lvx-root .lvx-offset-badge {
   display: inline-block;
   min-width: 5.4em;
@@ -2423,3 +2423,23 @@
 #lvx-root .lvx-row-break { flex-basis: 100%; height: 0; }
 #lvx-root .lvx-dock-min .lvx-row-break { display: none; }
 #lvx-root .lvx-hud > .lvx-stop { margin-left: auto; }
+
+/* fixed design width (scaled with zoom on narrow windows) */
+#lvx-root .lvx-dock .lvx-hud { width: 860px !important; max-width: none !important; }
+#lvx-root .lvx-dock .lvx-upnext { width: 400px; }
+/* the LYRICVIBE label is gone; warnings/errors color the status line instead */
+#lvx-root .lvx-hud-label { display: none !important; }
+#lvx-root .lvx-hud.lvx-warning .lvx-hud-text { color: #ffb020; }
+#lvx-root .lvx-hud.lvx-error .lvx-hud-text { color: #ff5a6a; }
+/* VENTANA: the main button, filled and a bit bigger */
+#lvx-root .lvx-window-btn, #lvx-root .lvx-hud > button.lvx-win-main {
+  background: #ff3a7a !important;
+  color: #fff !important;
+  border-color: #ff3a7a !important;
+  font-size: 12px !important;
+  padding: 6px 14px !important;
+  min-width: 112px;
+  text-align: center;
+}
+#lvx-root.lvx-windowed .lvx-hud > button.lvx-win-main { background: rgba(255,58,122,0.25) !important; }
+#lvx-root .lvx-dock { max-width: none !important; }
