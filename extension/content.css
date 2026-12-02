@@ -2579,3 +2579,6 @@
 #lvx-root .lvx-hud.lvx-lay-a .lvx-tv-cell > .lvx-cell-label { display: none; }
 #lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-stop { width: 26px; }
 #lvx-root .lvx-hud.lvx-lay-a .lvx-foot { padding-top: 6px; }
+/* the floating TV window never shows the control panel or the list */
+#lvx-root.lvx-remote .lvx-dock, #lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-a,
+#lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-d, #lvx-root.lvx-remote .lvx-upnext.lvx-upnext-free { display: none !important; }
