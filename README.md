@@ -162,3 +162,6 @@ With the music tab focused, **Shift+D** copies a short event log (track changes,
 ### Songs only
 
 On YouTube Music, when a track starts in its **Video** version (often with an intro that breaks the lyric timing), LyricVibe presses the **Song** switch by itself: once per track, only in the first 20 seconds, and never when the track exists only as a video.
+
+### Right song check (YouTube Music)
+Lyrics found by title can belong to another song with the same name. On YouTube Music the plugin reads the lyrics YouTube Music has for the exact video: if they are timed they are used directly; if they are untimed, the found lyrics are compared word by word and, when they do not match, YouTube Music's text is shown instead (estimated pace).

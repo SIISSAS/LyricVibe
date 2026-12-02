@@ -832,6 +832,7 @@
      timedLyricsData. Undocumented: if it changes this returns '' and the
      plugin falls back to untimed lyrics. */
   const ytmTimedCache = new Map();
+  const ytmPlainCache = new Map();   // untimed lyrics text from the same /browse answer
   function ytmVideoId() {
     try { return new URL(location.href).searchParams.get('v') || ''; } catch (_) { return ''; }
   }
@@ -871,6 +872,9 @@
       const match = next && JSON.stringify(next).match(/"(MPLYt[A-Za-z0-9_-]+)"/);
       if (match) {
         const browse = await ytmApi('browse', { browseId: match[1], context: { client: { clientName: 'ANDROID_MUSIC', clientVersion: '7.21.50', hl: 'es' } } });
+        const shelf = findKey(browse, 'musicDescriptionShelfRenderer');
+        const runs = shelf && shelf.description && shelf.description.runs;
+        if (Array.isArray(runs)) ytmPlainCache.set(videoId, runs.map((r) => r && r.text || '').join('').trim());
         const timed = findKey(browse, 'timedLyricsData');
         if (Array.isArray(timed) && timed.length > 2) {
           lrc = timed.map((l) => {
@@ -923,6 +927,53 @@
     if (!text || (text === lastYtmLyrics.text && key !== lastYtmLyrics.key)) return '';
     lastYtmLyrics = { key, text };
     return text;
+  }
+
+  /* ── Is it the right song? ──
+     LRCLIB is matched by title/artist and can return another song with the
+     same name (even in another language). YouTube Music's own lyrics belong
+     to the exact video, so they are the reference: timed YTM lyrics always
+     win; untimed YTM lyrics are compared word by word with what was found. */
+  function lyricWords(text) {
+    return new Set(String(text || '')
+      .replace(/\[[0-9:.]+\]/g, ' ')
+      .toLowerCase()
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+      .split(/[^a-z0-9ñ]+/)
+      .filter((w) => w.length >= 4));
+  }
+  function lyricSimilarity(a, b) {
+    const A = lyricWords(a), B = lyricWords(b);
+    if (A.size < 8 || B.size < 8) return null;   // too short to judge
+    let common = 0;
+    A.forEach((w) => { if (B.has(w)) common += 1; });
+    return common / Math.min(A.size, B.size);
+  }
+  const LYRIC_MATCH_MIN = 0.35;
+  async function verifyAgainstYouTubeMusic(payload) {
+    const videoId = ytmVideoId();
+    const lyrics = payload.lyrics || {};
+    const lrc = await readYouTubeMusicTimedLyrics();
+    if (ytmVideoId() !== videoId || state.lastPayload !== payload) return;
+    if (lrc) {
+      dlog('lyrics-check', 'YouTube Music timed lyrics replace', lyrics.provider || '?');
+      startYtmLyrics(lrc, ytmPlainCache.get(videoId) || '');
+      return;
+    }
+    let reference = ytmPlainCache.get(videoId) || '';
+    if (!reference) {
+      // only if the Lyrics tab is already open: never switch tabs on the operator
+      const el = document.querySelector('ytmusic-player-page ytmusic-description-shelf-renderer .description, ytmusic-player-page ytmusic-description-shelf-renderer yt-formatted-string.non-expandable');
+      const tabs = [...document.querySelectorAll('ytmusic-player-page tp-yt-paper-tab')];
+      if (el && tabs[1] && tabs[1].getAttribute('aria-selected') === 'true') reference = el.textContent.trim();
+    }
+    if (!reference || ytmVideoId() !== videoId || state.lastPayload !== payload) return;
+    const sim = lyricSimilarity(reference, lyrics.synced || lyrics.plain || '');
+    dlog('lyrics-check', 'similarity', sim === null ? 'n/a' : sim.toFixed(2));
+    if (sim !== null && sim < LYRIC_MATCH_MIN) {
+      startYtmLyrics('', reference);
+      setHud('La letra encontrada era de otra canción: uso la de YouTube Music (sin tiempos)', false, true);
+    }
   }
 
   function onRuntimeMessage(message, sender, sendResponse) {
@@ -1956,12 +2007,9 @@
     const plain = lyrics.plain
       ? lyrics.plain.split(/\n+/).map((line) => line.trim()).filter(Boolean)
       : [];
-    if (!synced.length && !payload.__ytmTried && !REMOTE && location.hostname.includes('music.youtube.com')) {
-      // Untimed lyrics: YouTube Music may have them with timing
-      const videoId = ytmVideoId();
-      readYouTubeMusicTimedLyrics().then((lrc) => {
-        if (lrc && ytmVideoId() === videoId && state.lastPayload === payload) startYtmLyrics(lrc, lyrics.plain || '');
-      }).catch(() => {});
+    if (!payload.__ytmTried && !REMOTE && location.hostname.includes('music.youtube.com')) {
+      // Check what was found against YouTube Music's own lyrics for this video
+      verifyAgainstYouTubeMusic(payload).catch(() => {});
     }
 
     const untimedDurationMs = Number(track.durationMs || 0) || (payload.hints && payload.hints.duration ? payload.hints.duration * 1000 : 0);
