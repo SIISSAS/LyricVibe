@@ -1584,6 +1584,29 @@ async function injectOverlay(tabId) {
     await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
   } catch {}
 
+  // YouTube Music: the playing video's id is not always in the address (e.g.
+  // playing from a playlist page). Its own player knows it; a tiny helper in
+  // the page publishes it as an attribute the overlay can read.
+  try {
+    await chrome.scripting.executeScript({
+      target: { tabId }, world: 'MAIN',
+      func: () => {
+        if (window.__lvxVidHelper || !location.hostname.includes('youtube.com')) return;
+        window.__lvxVidHelper = true;
+        const publish = () => {
+          try {
+            const p = document.getElementById('movie_player');
+            const d = p && typeof p.getVideoData === 'function' ? p.getVideoData() : null;
+            const id = d && d.video_id;
+            if (id && document.documentElement.getAttribute('data-lvx-vid') !== id) document.documentElement.setAttribute('data-lvx-vid', id);
+          } catch (_) {}
+        };
+        publish();
+        setInterval(publish, 250);
+      }
+    });
+  } catch {}
+
   try {
     await chrome.scripting.executeScript({ target: { tabId }, files: ['quality.js', 'vocal-remover.js', 'content.js'] });
     return true;

@@ -434,6 +434,26 @@
   vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets, vocalModeBtn);
   const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
   if (!vocalSupported) vocalControls.style.display = 'none';
+  /* The chosen voice level is remembered: restore it when the plugin opens.
+     Audio can only start after a click on the page, so it is applied again
+     on the first click or key press. */
+  if (vocalSupported && !REMOTE) {
+    try {
+      chrome.storage.local.get('lvxVocalDb', (res) => {
+        const db = Number(res && res.lvxVocalDb);
+        if (!Number.isFinite(db) || db <= 0) return;
+        vocalSlider.value = String(Math.min(VOCAL_MAX_DB, db));
+        applyVocalAmount();
+        const again = () => {
+          document.removeEventListener('pointerdown', again, true);
+          document.removeEventListener('keydown', again, true);
+          if (vocalDb() > 0) applyVocalAmount();
+        };
+        document.addEventListener('pointerdown', again, true);
+        document.addEventListener('keydown', again, true);
+      });
+    } catch (_) {}
+  }
 
   function setScreenMode(mode) {
     state.screenMode = mode === 'music' ? 'music' : 'karaoke';
@@ -459,6 +479,7 @@
   async function applyVocalAmount() {
     if (state.screenMode === 'music') return;
     const db = vocalDb();
+    try { chrome.storage.local.set({ lvxVocalDb: db }); } catch (_) {}
     vocalLabel.textContent = vocalText();
     vocalControls.classList.toggle('lvx-vocal-on', db > 0);
     if (!Vocals) return;
@@ -727,7 +748,7 @@
   window.addEventListener('resize', fitPanel);
   fitPanel();
   try {
-    chrome.storage.local.get('lvxPanelLayout', (res) => { if (res && res.lvxPanelLayout === 'd') setPanelLayout('d', false); });
+    chrome.storage.local.get('lvxPanelLayout', (res) => { setPanelLayout(res && res.lvxPanelLayout === 'a' ? 'a' : 'd', false); });
   } catch (_) {}
   setTimeout(placeUpNextDefault, 500);
 
@@ -867,6 +888,9 @@
   const ytmTimedCache = new Map();
   const ytmPlainCache = new Map();   // untimed lyrics text from the same /browse answer
   function ytmVideoId() {
+    // the player's own id first (playlist pages have no ?v= in the address)
+    const fromPlayer = document.documentElement.getAttribute('data-lvx-vid') || '';
+    if (fromPlayer) return fromPlayer;
     try { return new URL(location.href).searchParams.get('v') || ''; } catch (_) { return ''; }
   }
   function findKey(obj, key, depth = 0) {
@@ -999,6 +1023,8 @@
   }
   const LYRIC_MATCH_MIN = 0.35;
   async function verifyAgainstYouTubeMusic(payload) {
+    await new Promise((r) => setTimeout(r, 700));   // let the player publish the new video id
+    if (state.lastPayload !== payload) return;
     const videoId = ytmVideoId();
     const lyrics = payload.lyrics || {};
     const lrc = await readYouTubeMusicTimedLyrics();
