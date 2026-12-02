@@ -750,6 +750,41 @@
   upNext.classList.add('lvx-upnext-free');
   if (!REMOTE) root.classList.add('lvx-panel-only');
   root.append(stage, preview, progress, dock, upNext, shortcutsPanel);
+
+  /* Theme ambience (fx.js): runs only where the lyrics are on screen —
+     the TV window, or this tab when no window is open — in KARAOKE mode. */
+  var FX = window.LyricVibeFX || null; // var: functions above may run before this line
+  if (FX) {
+    FX.mount(stage);
+    FX.setTheme(state.theme);
+    const fxSync = () => {
+      const visible = (REMOTE || !root.classList.contains('lvx-windowed')) && root.classList.contains('lvx-active') &&
+        !root.classList.contains('lvx-music') && !root.classList.contains('lvx-lite') &&
+        !document.documentElement.classList.contains('lw-mode-karaoke');
+      FX.setEnabled(visible);
+    };
+    setInterval(fxSync, 700);
+    setTimeout(fxSync, 50);
+
+    /* Guard for slow graphics: if the screen drops below ~40 frames per
+       second for 3 s while the effects run, switch to light effects (no
+       ambience animation, no glow filters; the 3D exits stay). */
+    let fxFrames = 0, fxSlowSecs = 0;
+    const fxCount = () => { fxFrames++; if (!root.classList.contains('lvx-fx-low')) requestAnimationFrame(fxCount); };
+    requestAnimationFrame(fxCount);
+    const fxWatch = setInterval(() => {
+      const watching = !document.hidden && root.classList.contains('lvx-active') && !root.classList.contains('lvx-music') &&
+        (REMOTE || !root.classList.contains('lvx-windowed')) && !['samay', 'clean', 'flow'].includes(state.theme);
+      const fps = fxFrames; fxFrames = 0;
+      if (!watching || fps === 0 || window.__lvxFxNoGuard) { fxSlowSecs = 0; return; }   // fps 0: window covered, frames paused on purpose
+      fxSlowSecs = fps < 40 ? fxSlowSecs + 1 : 0;
+      if (fxSlowSecs >= 3) {
+        root.classList.add('lvx-fx-low');
+        clearInterval(fxWatch);
+        dlog('fx', 'light effects on: ' + fps + ' fps with ' + state.theme);
+      }
+    }, 1000);
+  }
   document.documentElement.appendChild(root);
 
   /* The up-next list is its own floating box: drag it by its title bar and
@@ -2857,6 +2892,12 @@
       revealQueue.push(...addTextLayer(moment, layer.text, layer.kind));
     });
 
+    // exit choreography: order and a random lean for each word
+    moment.querySelectorAll('.lvx-word').forEach((w, i, all) => {
+      w.style.setProperty('--i', String(i));
+      w.style.setProperty('--n', String(all.length));
+      w.style.setProperty('--r', (Math.random() * 2 - 1).toFixed(2));
+    });
     stage.appendChild(moment);
     fitMoment(moment);
     // check again once the entry animation and the theme's font have settled
@@ -2937,14 +2978,23 @@
     preview.textContent = next ? next.text : '';
   }
 
+  /* Exit: each word leaves in 3D (zoom, blur, turns on one or two axes),
+     styled per theme in content.css (.lvx-out). The theme's particles
+     burst from the words as they go. */
   function clearMoment() {
     clearRevealTimers();
     if (!state.currentMoment) return;
 
     const old = state.currentMoment;
     state.currentMoment = null;
+    const words = [...old.querySelectorAll('.lvx-word.lvx-in')];
+    const fancy = !root.classList.contains('lvx-lite') && words.length && old.isConnected;
+    if (fancy && FX) {
+      try { FX.burst(state.theme, words.slice(0, 14).map((w) => w.getBoundingClientRect()).filter((r) => r.width)); } catch (_) {}
+    }
     old.classList.add('lvx-out');
-    setTimeout(() => old.remove(), 160);
+    if (fancy) old.classList.add('lvx-exit');
+    setTimeout(() => old.remove(), fancy ? 1150 : 160);
   }
 
   function clearRevealTimers() {
@@ -3662,6 +3712,7 @@
       root.setAttribute('data-lvx-theme', name);
     }
     if (themeButton.value !== name) themeButton.value = name;
+    if (FX) FX.setTheme(name);
     if (REMOTE) return; // the window follows the tab's theme, never sets it
     try {
       chrome.storage.local.set({ lvxTheme: name });

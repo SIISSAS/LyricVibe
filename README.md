@@ -175,3 +175,6 @@ When the only lyrics are untimed (no times per line), the plugin listens to the 
 
 ### Song change detection
 Song changes are checked every second and on page changes, so the new lyrics arrive within about a second of the new song starting, even when YouTube Music updates the page constantly.
+
+### Exits, gradients and ambience (0.16.12)
+Each line leaves word by word in 3D: zoom, blur and turns on one or two axes, different for every style (neon tube flicker and collapse, fire rising and burning out, falling code for MATRIX, a warp into depth for COSMIC, and so on). Styles have colour gradients in the letters and a light ambience behind them (fx.js): code rain, embers, tube haze, faint stars, gold dust, bokeh, aurora ribbons, retro grid, glass sweep, turning grooves. If the screen drops under about 40 frames per second for 3 seconds, the plugin switches to light effects by itself (no ambience animation, no glow filters; exits stay) and notes it in the Shift+D log.
