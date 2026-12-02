@@ -499,13 +499,50 @@
     try { chrome.storage.local.set({ lvxDockMin: min }); } catch (_) {}
   });
 
-  /* Three fixed rows: lyrics timing · voice · screens. The status text sits
-     on its own last line. Nothing changes row when a label changes. */
-  const rowBreak = () => { const b = document.createElement('span'); b.className = 'lvx-row-break'; return b; };
-  hud.append(dragHandle, minButton, modeSwitch, qualityButton, syncEarlier, offsetBadge, syncLater, quickSyncButton,
-    rowBreak(), vocalControls,
-    rowBreak(), windowButton, remoteControls, localControls, themeButton, upNextBtn, helpButton, stopButton,
-    hudLabel, hudText);
+  /* Two fixed layouts built from the same buttons (CSS grid decides where
+     each one goes): A = wide, three columns (timing | voice | TV screen);
+     D = narrow column on one side, so YouTube Music stays visible.
+     Every cell has a fixed size, so nothing moves when a label changes. */
+  const cellLabel = (text) => { const l = document.createElement('span'); l.className = 'lvx-cell-label'; l.textContent = text; return l; };
+  const panelTitle = document.createElement('span');
+  panelTitle.className = 'lvx-panel-title';
+  panelTitle.textContent = 'CONTROL KARAOKE';
+  const topBar = document.createElement('div');
+  topBar.className = 'lvx-top';
+  topBar.append(dragHandle, minButton, panelTitle, modeSwitch, qualityButton, helpButton, stopButton);
+  quickSyncButton.textContent = '⟳ SINCRO AUTOMÁTICA';
+  const syncCell = document.createElement('div');
+  syncCell.className = 'lvx-cell lvx-sync-cell';
+  syncCell.append(cellLabel('SINCRO DE LETRA'), syncEarlier, offsetBadge, syncLater, quickSyncButton);
+  vocalControls.classList.add('lvx-cell');
+  const tvCell = document.createElement('div');
+  tvCell.className = 'lvx-cell lvx-tv-cell';
+  tvCell.append(cellLabel('PANTALLA TV'), remoteControls, localControls, themeButton);
+  const layoutBtn = document.createElement('button');
+  layoutBtn.className = 'lvx-sync-btn lvx-layout-btn';
+  const foot = document.createElement('div');
+  foot.className = 'lvx-foot';
+  foot.append(hudLabel, hudText, upNextBtn, layoutBtn);
+  hud.append(topBar, syncCell, vocalControls, windowButton, tvCell, foot);
+
+  let panelLayout = 'a';
+  function setPanelLayout(layout, persist = true) {
+    panelLayout = layout === 'd' ? 'd' : 'a';
+    hud.classList.toggle('lvx-lay-a', panelLayout === 'a');
+    hud.classList.toggle('lvx-lay-d', panelLayout === 'd');
+    dock.classList.toggle('lvx-dock-d', panelLayout === 'd');
+    layoutBtn.textContent = panelLayout === 'a' ? '⇆ LATERAL' : '⇆ ANCHO';
+    layoutBtn.title = panelLayout === 'a'
+      ? 'Pasar el panel a una columna angosta al costado (no tapa YouTube Music)'
+      : 'Pasar el panel a tres columnas anchas';
+    if (persist) { try { chrome.storage.local.set({ lvxPanelLayout: panelLayout }); } catch (_) {} }
+    dlog('layout', panelLayout);
+    if (typeof fitPanel === 'function') fitPanel();
+  }
+  layoutBtn.addEventListener('click', () => setPanelLayout(panelLayout === 'a' ? 'd' : 'a'));
+  hud.classList.add('lvx-lay-a');
+  layoutBtn.textContent = '⇆ LATERAL';
+  layoutBtn.title = 'Pasar el panel a una columna angosta al costado (no tapa YouTube Music)';
 
   /* Up next: karaoke check of the following tracks in the queue/playlist,
      looked up ahead of time (also pre-loads their lyrics for instant start). */
@@ -596,21 +633,34 @@
 
   /* The panel is drawn at one fixed size and scaled down as a whole on a
      narrow window, so its rows never re-flow and buttons keep their place. */
-  const PANEL_W = 860;
+  const PANEL_W = 860;     // layout A: fixed design width
+  const PANEL_D_H = 600;   // layout D: about its full height
   function fitPanel() {
-    const z = Math.min(1, (window.innerWidth - 24) / PANEL_W);
+    const z = panelLayout === 'd'
+      ? Math.min(1, (window.innerHeight - 16) / PANEL_D_H)
+      : Math.min(1, (window.innerWidth - 24) / PANEL_W);
     const zoom = String(Math.max(0.55, Math.round(z * 100) / 100));
     hud.style.zoom = zoom;
     upNext.style.zoom = zoom;
-    // keep the whole panel on screen after a resize
+    // keep the whole panel on screen after a resize or a layout change
     requestAnimationFrame(() => {
       const r = dock.getBoundingClientRect();
       if (r.right > window.innerWidth) dock.style.left = `${Math.max(0, window.innerWidth - r.width - 8)}px`;
-      if (r.bottom > window.innerHeight && dock.style.top) dock.style.top = `${Math.max(0, window.innerHeight - r.height - 8)}px`;
+      if (r.bottom > window.innerHeight) {
+        dock.style.top = `${Math.max(0, window.innerHeight - r.height - 8)}px`;
+        dock.style.bottom = 'auto';
+      } else if (r.top < 0) {
+        dock.style.top = '8px';
+        dock.style.bottom = 'auto';
+      }
+      placeUpNext();
     });
   }
   window.addEventListener('resize', fitPanel);
   fitPanel();
+  try {
+    chrome.storage.local.get('lvxPanelLayout', (res) => { if (res && res.lvxPanelLayout === 'd') setPanelLayout('d', false); });
+  } catch (_) {}
   setTimeout(placeUpNext, 500);
 
   /* Dragging the panel */
@@ -676,7 +726,7 @@
     }
   };
 
-  setHud('Ready. Play music, then click LyricVibe.', false, true);
+  setHud('Listo. Poné un tema y tocá LyricVibe.', false, true);
 
   /* Load saved preferences (theme, font scale, lite mode) */
   try {
@@ -876,7 +926,7 @@
       progressFill.style.width = '0%';
       preview.textContent = '';
       root.classList.add('lvx-active');
-      setHud(`${errorMsg}  ·  Will retry on next track`, true, true);
+      setHud(`${errorMsg}  ·  Se reintenta en el próximo tema`, true, true);
       setQuality({ level: 'bad', label: 'SIN LETRA', reasons: [errorMsg], auto: null, mark: '' });
       windowBridgeStatus(errorMsg);
     }
@@ -909,7 +959,7 @@
         retryBtn.addEventListener('click', () => {
           try { chrome.runtime?.sendMessage({ type: 'LV_RETRY' }).catch(() => {}); } catch (_) {}
           stage.textContent = '';
-          setHud('Retrying...', false, false, true);
+          setHud('Reintentando...', false, false, true);
         });
         errorDiv.appendChild(retryBtn);
       }
@@ -1272,9 +1322,9 @@
   function openLyricsWindow() {
     try {
       chrome.runtime?.sendMessage({ type: 'LV_OPEN_WINDOW' }).catch(() => {});
-      setHud('Lyrics window opened — drag it to your second screen, press F for fullscreen');
+      setHud('Ventana abierta: arrastrala a la TV y apretá F para pantalla completa');
     } catch (_) {
-      setHud('Could not open the lyrics window — reload the page', true);
+      setHud('No se pudo abrir la ventana: recargá la página', true);
     }
   }
 
@@ -1854,7 +1904,7 @@
     state.currentIndex = -1;
     state.currentMoment = null;
     state.trackTitle = title;
-    state.lyricSource = lyrics.provider === 'youtube-music' ? (synced.length ? 'synced · YouTube Music' : 'YouTube Music lyrics, no timing') : (synced.length ? 'synced' : 'plain fallback');
+    state.lyricSource = lyrics.provider === 'youtube-music' ? (synced.length ? 'sincronizada · YouTube Music' : 'YouTube Music, sin tiempos') : (synced.length ? 'sincronizada' : 'sin tiempos');
     state.syncOffsetMs = computeAdaptiveSyncOffset(prepared);
     state.trackKey = trackStorageKey(track);
     state.trackDurationMs = Number(track.durationMs || 0) ||
@@ -1936,13 +1986,13 @@
     state.lastWallTime = performance.now();
 
     if (!state.lines.length) {
-      setHud('Song found, but no lyrics were returned.', true, true);
+      setHud('Tema encontrado, pero sin letra.', true, true);
       return;
     }
 
     show();
     root.classList.add('lvx-active');
-    setHud(`${title} · ${state.lyricSource} · offset ${formatOffset(state.syncOffsetMs)}`);
+    setHud(`${title} · ${state.lyricSource} · ajuste ${formatOffset(state.syncOffsetMs)}`);
     startLoop();
 
     /* PER-SONG OFFSET MEMORY: if the user manually nudged sync for this song
@@ -1957,7 +2007,7 @@
             state.baseOffsetMs = saved;
             state.autoCalibrated = true; // trust the user's saved offset
             state.offsetWasRestored = true;
-            setHud(`${title} · saved sync restored (${formatOffset(saved)})`);
+            setHud(`${title} · sincro guardada (${formatOffset(saved)})`);
           }
         });
       } catch (_) {}
@@ -1975,7 +2025,7 @@
             errorDiv.className = 'lvx-not-available';
             errorDiv.textContent = 'Lyrics found but sync failed. Try skipping forward/back.';
             stage.appendChild(errorDiv);
-            setHud('Sync failed — try restarting the song', true, true);
+            setHud('Falló la sincro: probá reiniciar el tema', true, true);
           }
         }
       }, 12000);
@@ -2413,7 +2463,7 @@
     const errorMsg = stage.querySelector('.lvx-not-available');
     if (errorMsg) {
       errorMsg.remove();
-      setHud('Resynced', false, false);
+      setHud('Resincronizado', false, false);
     }
 
     state.currentIndex = index;
@@ -2714,7 +2764,7 @@
   function setFontScale(scale) {
     state.fontScale = clamp(Math.round(scale * 10) / 10, 0.6, 1.6);
     if (!REMOTE) { try { chrome.storage.local.set({ lvxFontScale: state.fontScale }); } catch (_) {} }
-    setHud(`Text size ${Math.round(state.fontScale * 100)}%  (+ / - to adjust)`);
+    setHud(`Tamaño de letra ${Math.round(state.fontScale * 100)}%  (+ / - para ajustar)`);
     // Re-render the current line at the new size
     state.currentIndex = -999;
   }
@@ -3235,7 +3285,7 @@
     const idx = THEMES.indexOf(state.theme);
     const next = THEMES[(idx + direction + THEMES.length) % THEMES.length];
     applyTheme(next);
-    setHud(`Theme: ${THEME_LABELS[next]}  (T next · Shift+T back)`, false, false);
+    setHud(`Estilo: ${THEME_LABELS[next]}  (T siguiente · Shift+T anterior)`, false, false);
   }
 
   /* ══════════════════════════════════════

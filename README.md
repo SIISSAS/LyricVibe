@@ -88,6 +88,12 @@ The first two buttons of the toolbar run the night:
 
 The toolbar is a floating panel: drag it by **⠿**, minimize it with **▾** (only KARAOKE / MUSIC stay), and it never darkens the page, so YouTube Music stays fully usable to pick songs. Lyrics are shown only on the TV unless **👁 LYRICS HERE** is turned on.
 
+
+Two layouts, switched with **⇆ LATERAL / ⇆ ANCHO** (remembered):
+- **ANCHO (A)**: three columns, lyrics timing | voice | TV screen, with VENTANA as the biggest button.
+- **LATERAL (D)**: one narrow column (272 px) to park at a side of the screen so YouTube Music stays visible.
+Every row is split in equal parts, so no button moves when a label changes.
+
 ### Voice reducer (YouTube Music / YouTube)
 
 In the toolbar, **VOICE** lowers the original lead voice so it stays as a guide for the singer while their own voice stands out (slider from 0 to −24 dB, or OFF / −6 dB / −9 dB / −12 dB; −9 dB is the recommended guide level). It never removes the voice completely and always uses the original track, not a karaoke version. The panel buttons and tooltips are in Spanish (VOZ, NO, DIRECTO / ESPECTRAL, MÚSICA, VENTANA, VISTA…). Two methods, switched with the dashed button next to the levels (the choice is remembered): **DIRECTO** (default) splits the song into middle and sides and turns the voice band of the middle down with two filters. It adds no delay and has no metallic or watery sound; the cost is that anything centered in the voice range (snare, centered keys) goes down by the same amount, and instruments panned hard to one side lose about 3 dB in that range. **ESPECTRAL** analyses the song in 43 ms windows and only lowers what is clearly centered, so it is more selective, but adds ≈90 ms (compensated in the lyrics) and can sound metallic. Both run in the tab and the sound keeps coming out of the laptop. It does not work on Spotify (protected audio).

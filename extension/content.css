@@ -2346,7 +2346,7 @@
   pointer-events: auto;
 }
 /* Minimized: only handle, expand and KARAOKE/MUSIC stay */
-#lvx-root .lvx-dock.lvx-dock-min .lvx-hud > :not(.lvx-drag):not(.lvx-min-btn):not(.lvx-mode-switch) { display: none !important; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud > :not(.lvx-drag):not(.lvx-min-btn):not(.lvx-mode-switch):not(.lvx-top) { display: none !important; }
 #lvx-root .lvx-dock.lvx-dock-min .lvx-upnext { display: none !important; }
 .lvx-local-controls .lvx-on { background: rgba(33,230,193,0.2); color: #21e6c1; border-color: rgba(33,230,193,0.6); }
 
@@ -2443,3 +2443,103 @@
 }
 #lvx-root.lvx-windowed .lvx-hud > button.lvx-win-main { background: rgba(255,58,122,0.25) !important; }
 #lvx-root .lvx-dock { max-width: none !important; }
+
+/* ══ Panel layouts A (three columns) and D (side column) — v0.16 ══
+   Same buttons in both; CSS grid places them. Every button in a row has
+   the same height and each row is split in equal parts, so nothing moves. */
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a,
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-d {
+  display: grid !important;
+  gap: 8px;
+  padding: 10px;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a {
+  width: 860px !important;
+  grid-template-columns: 250px 1fr 250px;
+  grid-template-areas: "top top top" "sync voice win" "sync voice tv" "foot foot foot";
+}
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-d {
+  width: 272px !important;
+  grid-template-columns: 18px 30px 1fr 30px 30px;
+  grid-template-areas: "grip min title help stop" "win win win win win" "mode mode mode mode mode"
+    "qual qual qual qual qual" "sync sync sync sync sync" "voice voice voice voice voice"
+    "tv tv tv tv tv" "foot foot foot foot foot";
+}
+/* uniform buttons */
+#lvx-root .lvx-hud.lvx-lay-a button, #lvx-root .lvx-hud.lvx-lay-d button {
+  height: 30px; box-sizing: border-box; min-width: 0 !important; margin: 0 !important;
+  padding: 0 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 11px; display: inline-flex; align-items: center; justify-content: center;
+}
+#lvx-root .lvx-hud.lvx-lay-a .lvx-sync-cell > *, #lvx-root .lvx-hud.lvx-lay-d .lvx-sync-cell > *,
+#lvx-root .lvx-hud.lvx-lay-a .lvx-tv-cell button, #lvx-root .lvx-hud.lvx-lay-d .lvx-tv-cell button,
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls > *, #lvx-root .lvx-hud.lvx-lay-d .lvx-vocal-controls > * { width: 100%; min-width: 0 !important; }
+/* cells */
+#lvx-root .lvx-hud .lvx-cell {
+  display: grid; gap: 6px; align-content: start; padding: 8px;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; background: rgba(255,255,255,0.03);
+  min-width: 0;
+}
+#lvx-root .lvx-hud .lvx-cell-label {
+  grid-column: 1 / -1; font-size: 10px; letter-spacing: 0.12em; color: rgba(255,255,255,0.5); height: 13px;
+}
+#lvx-root .lvx-hud .lvx-panel-title { display: none; }
+/* top bar */
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top { grid-area: top; display: flex; align-items: center; gap: 8px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-help-btn { margin-left: auto !important; width: 30px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-stop { width: 30px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-quality-btn { width: 150px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-top { display: contents; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-drag { grid-area: grip; align-self: center; text-align: center; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-min-btn { grid-area: min; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-panel-title { display: block; grid-area: title; align-self: center; text-align: center; font-size: 10px; letter-spacing: 0.12em; color: rgba(255,255,255,0.5); white-space: nowrap; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-help-btn { grid-area: help; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-stop { grid-area: stop; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-mode-switch { grid-area: mode; display: grid; grid-template-columns: 1fr 1fr; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-mode-btn { width: 100%; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-quality-btn { grid-area: qual; width: 100%; }
+/* timing cell: [◀ ANTES][offset][DESPUÉS ▶] / [⟳ SINCRO AUTOMÁTICA] */
+#lvx-root .lvx-hud .lvx-sync-cell { grid-area: sync; grid-template-columns: 1fr 1fr 1fr; }
+#lvx-root .lvx-hud .lvx-sync-cell .lvx-offset-badge { height: 30px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+#lvx-root .lvx-hud .lvx-sync-cell .lvx-quick-sync-btn { grid-column: 1 / -1; }
+/* voice cell */
+#lvx-root .lvx-hud .lvx-vocal-controls.lvx-cell { grid-area: voice; grid-template-columns: repeat(4, 1fr); }
+#lvx-root .lvx-hud .lvx-vocal-controls .lvx-vocal-label { grid-column: 1 / -1; height: 14px; font-size: 11px; }
+#lvx-root .lvx-hud .lvx-vocal-controls .lvx-vocal-slider { grid-column: 1 / -1; height: 22px; margin: 0; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls.lvx-cell { grid-template-columns: repeat(4, 1fr) 1.6fr; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-vocal-controls .lvx-vocal-mode { grid-column: 1 / -1; }
+/* VENTANA: the biggest button in both layouts */
+#lvx-root .lvx-hud.lvx-lay-a > button.lvx-win-main, #lvx-root .lvx-hud.lvx-lay-d > button.lvx-win-main {
+  grid-area: win; width: 100%; height: 46px; font-size: 15px !important; padding: 0 !important;
+}
+/* TV cell: [VISTA][SAMAY] / [A−][A+][⛶][✕ TV]  (TV closed: [LETRA ACÁ][SAMAY] / [A−][A+]) */
+#lvx-root .lvx-hud .lvx-tv-cell { grid-area: tv; grid-template-columns: repeat(4, 1fr); }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-label { display: none !important; }
+#lvx-root.lvx-windowed .lvx-hud .lvx-tv-cell .lvx-remote-controls { display: contents; }
+#lvx-root:not(.lvx-windowed) .lvx-hud .lvx-tv-cell .lvx-local-controls { display: contents; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-controls > button:first-of-type,
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-local-controls > button:first-child { grid-column: span 2; order: 1; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-theme-btn { grid-column: span 2; order: 2; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-controls > button,
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-local-controls > button { order: 3; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-cell-label { order: 0; }
+/* footer: status · LISTA · LATERAL/ANCHO */
+#lvx-root .lvx-hud .lvx-foot { grid-area: foot; display: grid; gap: 6px; align-items: center; min-width: 0; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { grid-template-columns: 1fr 110px 110px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot { grid-template-columns: 1fr 1fr; }
+#lvx-root .lvx-hud .lvx-foot .lvx-hud-text { order: 0; flex: none; min-width: 0; height: 1.3em; text-transform: none; font-weight: 600; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot .lvx-hud-text { grid-column: 1 / -1; order: 5; text-align: center; }
+#lvx-root .lvx-hud .lvx-foot .lvx-upnext-btn, #lvx-root .lvx-hud .lvx-foot .lvx-layout-btn { width: 100%; }
+/* minimized: just the handle, expand and KARAOKE/MÚSICA */
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud.lvx-lay-a, #lvx-root .lvx-dock.lvx-dock-min .lvx-hud.lvx-lay-d {
+  display: flex !important; width: auto !important; gap: 8px; align-items: center;
+}
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud > .lvx-top { display: flex !important; align-items: center; gap: 8px; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-top > :not(.lvx-drag):not(.lvx-min-btn):not(.lvx-mode-switch) { display: none !important; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-mode-switch { display: flex !important; }
+/* the up-next list fits under/over the narrow column */
+#lvx-root .lvx-dock.lvx-dock-d .lvx-upnext { width: 272px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-d .lvx-help-btn { border-radius: 5px !important; width: 30px; }
+#lvx-root .lvx-hud .lvx-foot .lvx-hud-text { height: auto; min-height: 1.4em; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
