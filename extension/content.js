@@ -932,7 +932,7 @@
       const listening = state.active || state.errorShown;
       const media = getMedia();
       if (!listening || !media || media.paused || state.screenMode === 'music') return;
-      if ((media.currentTime || 0) < 3) return;
+      if ((media.currentTime || 0) - ytmTimeOffsetMs(media) / 1000 < 3) return;
       const key = pageTrackKey();
       if (!key) return;
       // lyrics are loaded for this song: make sure the tab loop is running
@@ -2127,7 +2127,7 @@
       let seekFrom = 0;
       media.addEventListener('seeking', () => { dlog('seeking', Math.round(seekFrom), '->', Math.round(media.currentTime)); }, { passive: true });
       media.addEventListener('timeupdate', () => { seekFrom = media.currentTime; }, { passive: true });
-      ['emptied', 'loadstart', 'waiting', 'stalled'].forEach((evt) => media.addEventListener(evt, () => dlog('media', evt, Math.round(media.currentTime)), { passive: true }));
+      ['emptied', 'loadstart', 'waiting', 'stalled', 'durationchange'].forEach((evt) => media.addEventListener(evt, () => dlog('media', evt, Math.round(media.currentTime)), { passive: true }));
       ['loadedmetadata', 'durationchange', 'play'].forEach((evt) => {
         media.addEventListener(evt, triggerCheck, { passive: true });
       });
@@ -2186,6 +2186,7 @@
     const prepared = prepareLines(synced.length ? synced : fakeTimedLyrics(plain, untimedDurationMs));
     const title = [track.artist, track.title].filter(Boolean).join(' — ') || 'Song found';
 
+    barOff.fastUntil = performance.now() + 5000; // a new song: trust the player bar's clock at once
     state.active = true;
     state.errorShown = false;
     state.lines = prepared;
@@ -2672,6 +2673,32 @@
   /* ══════════════════════════════════════
      MEDIA TIME (supports Spotify DOM polling + standard)
      ══════════════════════════════════════ */
+  /* YouTube Music gapless play: the video element's clock can keep counting
+     from the previous song; the page helper publishes the difference with
+     the player's own clock (0 when they agree). */
+  let lastToff = 0;
+  const barOff = { value: 0, since: 0, fastUntil: 0 };
+  function ytmTimeOffsetMs(media) {
+    if (REMOTE || !location.hostname.includes('music.youtube.com')) return 0;
+    let off = Number(document.documentElement.getAttribute('data-lvx-toff')) || 0;
+    if (!off) {
+      // second opinion: the player bar's own "1:23 / 3:45" restarts with each song
+      const ti = textFrom('ytmusic-player-bar .time-info');
+      const cur = ti.includes('/') ? parseTimeString(ti.split('/')[0]) : null;
+      if (cur !== null && Number.isFinite(cur)) {
+        const d = media.currentTime * 1000 - cur;
+        const now = performance.now();
+        // keep one value (the bar counts whole seconds) and wait 2 s before
+        // trusting a new one, so a seek does not move the lyrics by mistake
+        if (Math.abs(d - barOff.value) < 1600) barOff.since = 0;
+        else if (!barOff.since) barOff.since = now;
+        else if (now - barOff.since > (now < barOff.fastUntil ? 0 : 2000)) { barOff.value = d > 4000 ? Math.round(d / 1000) * 1000 : 0; barOff.since = 0; }
+        off = barOff.value;
+      }
+    }
+    if (Math.abs(off - lastToff) > 1500) { dlog('time-offset', Math.round(lastToff), '->', Math.round(off), 'video', Math.round(media.currentTime)); lastToff = off; }
+    return Math.abs(off) > 1500 && off < media.currentTime * 1000 ? off : 0;
+  }
   function getMediaTimeMs() {
     // REMOTE (floating window): the music tab sends the lyric clock; add our
     // own offset back because the render loop subtracts it.
@@ -2706,7 +2733,7 @@
       state.playbackRate = media.playbackRate || 1;
       // Voice reducer delays the audio slightly: lyrics wait for it
       const vocalDelay = (window.LyricVibeVocals && window.LyricVibeVocals.media === media) ? window.LyricVibeVocals.latencyMs : 0;
-      return media.currentTime * 1000 - vocalDelay;
+      return media.currentTime * 1000 - ytmTimeOffsetMs(media) - vocalDelay;
     }
 
     // Pure fallback (no media element found)
@@ -3641,7 +3668,7 @@
     if (isWarning && !isError) {
       hudLabel.textContent = '⚠ AVISO';
     } else {
-      hudLabel.textContent = isError ? '✕ ERROR' : 'LYRICVIBE';
+      hudLabel.textContent = isError ? '✕ ERROR' : '3K';
     }
     hudText.textContent = text;
     clearTimeout(state.hudTimer);

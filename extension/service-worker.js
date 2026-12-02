@@ -1591,14 +1591,26 @@ async function injectOverlay(tabId) {
     await chrome.scripting.executeScript({
       target: { tabId }, world: 'MAIN',
       func: () => {
-        if (window.__lvxVidHelper || !location.hostname.includes('youtube.com')) return;
-        window.__lvxVidHelper = true;
+        if (window.__lvxVidHelper2 || !location.hostname.includes('youtube.com')) return;
+        window.__lvxVidHelper2 = true;
         const publish = () => {
           try {
             const p = document.getElementById('movie_player');
             const d = p && typeof p.getVideoData === 'function' ? p.getVideoData() : null;
             const id = d && d.video_id;
             if (id && document.documentElement.getAttribute('data-lvx-vid') !== id) document.documentElement.setAttribute('data-lvx-vid', id);
+            /* Gapless play: YouTube Music can append the next song to the same
+               stream, so the video element's clock keeps counting from the
+               previous song. The player's own clock restarts at 0. Publish the
+               difference so the overlay can read the song's real time. */
+            const v = p && p.querySelector('video');
+            if (v && typeof p.getCurrentTime === 'function') {
+              const pt = Number(p.getCurrentTime());
+              if (Number.isFinite(pt)) {
+                const off = Math.round((v.currentTime - pt) * 1000);
+                document.documentElement.setAttribute('data-lvx-toff', String(Math.abs(off) > 1500 ? off : 0));
+              }
+            }
           } catch (_) {}
         };
         publish();
