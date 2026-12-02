@@ -493,6 +493,30 @@
   transform: scale(0.96);
 }
 
+/* ── Floating window: open lyrics in a separate window (second screen) ── */
+.lvx-window-btn {
+  border: 1px solid rgba(255,79,139,0.45);
+  border-radius: 5px;
+  background: rgba(255,79,139,0.08);
+  color: #ff7aa8;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+  transition: background 0.12s, border-color 0.12s, color 0.12s, transform 0.12s;
+  white-space: nowrap;
+}
+.lvx-window-btn:hover {
+  background: rgba(255,79,139,0.18);
+  border-color: rgba(255,79,139,0.85);
+  color: #ffe3ec;
+}
+.lvx-window-btn:active {
+  transform: scale(0.96);
+}
+
 .lvx-help-btn {
   border: 1px solid rgba(255,255,255,0.18);
   border-radius: 50%;
@@ -2091,3 +2115,628 @@
     animation-duration: 1ms !important;
   }
 }
+
+/* ── Karaoke check badge in the HUD ── */
+.lvx-quality-btn {
+  border: 1px solid currentColor;
+  border-radius: 5px;
+  background: rgba(0,0,0,0.35);
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.lvx-quality-btn[hidden] { display: none; }
+.lvx-quality-btn[data-level="good"] { color: #3ddc84; }
+.lvx-quality-btn[data-level="warn"] { color: #ffb020; }
+.lvx-quality-btn[data-level="bad"]  { color: #ff4d5e; }
+
+/* ── Lyrics shown on the second screen: keep only the HUD here so the
+   player (YouTube Music, Spotify, SoundCloud…) stays fully usable ── */
+#lvx-root.lvx-windowed .lvx-stage,
+#lvx-root.lvx-windowed .lvx-preview,
+#lvx-root.lvx-windowed .lvx-progress {
+  display: none !important;
+}
+#lvx-root.lvx-windowed .lvx-hud {
+  top: auto;
+  bottom: 96px;
+  left: 16px;
+}
+
+/* ── Second-screen controls in the HUD (only while the window is open) ── */
+.lvx-remote-controls { display: none; align-items: center; gap: 5px; }
+#lvx-root.lvx-windowed .lvx-remote-controls { display: flex; }
+#lvx-root.lvx-windowed .lvx-hud {
+  flex-wrap: wrap;
+  max-width: min(860px, calc(100vw - 32px));
+  opacity: 1 !important;
+}
+.lvx-remote-label {
+  color: #ff7aa8;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  margin-left: 4px;
+}
+.lvx-remote-btn {
+  border: 1px solid rgba(255,122,168,0.45);
+  border-radius: 5px;
+  background: rgba(255,122,168,0.08);
+  color: #ffd0df;
+  padding: 3px 7px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-remote-btn:hover { background: rgba(255,122,168,0.2); }
+
+/* ── Up next: karaoke check of the following tracks ── */
+.lvx-upnext {
+  position: absolute;
+  right: 24px;
+  top: 22px;
+  width: min(380px, calc(100vw - 48px));
+  padding: 8px 10px;
+  border: 1px solid rgba(255,255,255,0.16);
+  border-radius: 8px;
+  background: rgba(0,0,0,0.78);
+  color: rgba(255,255,255,0.85);
+  font: 11px/1.35 "Space Grotesk", "Inter", Arial, sans-serif;
+  pointer-events: auto;
+}
+.lvx-upnext[hidden] { display: none; }
+#lvx-root.lvx-windowed .lvx-upnext { top: auto; right: auto; left: 16px; bottom: 196px; }
+.lvx-upnext-head {
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #21e6c1;
+  margin-bottom: 4px;
+}
+.lvx-upnext-row { display: flex; align-items: center; gap: 7px; padding: 2px 0; }
+.lvx-upnext-dot { width: 8px; height: 8px; border-radius: 50%; background: rgba(255,255,255,0.3); flex: none; }
+.lvx-upnext-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lvx-upnext-label { font-size: 9px; font-weight: 800; letter-spacing: 0.05em; white-space: nowrap; opacity: 0.9; }
+.lvx-upnext-row[data-level="good"] .lvx-upnext-dot { background: #3ddc84; }
+.lvx-upnext-row[data-level="good"] .lvx-upnext-label { color: #3ddc84; }
+.lvx-upnext-row[data-level="warn"] .lvx-upnext-dot { background: #ffb020; }
+.lvx-upnext-row[data-level="warn"] .lvx-upnext-label { color: #ffb020; }
+.lvx-upnext-row[data-level="bad"] .lvx-upnext-dot { background: #ff4d5e; }
+.lvx-upnext-row[data-level="bad"] .lvx-upnext-label { color: #ff4d5e; }
+.lvx-upnext-row[data-level="pending"] .lvx-upnext-dot { animation: lvx-upnext-pulse 1s ease-in-out infinite; }
+@keyframes lvx-upnext-pulse { 50% { opacity: 0.25; } }
+
+/* ── REMOTE: the renderer running inside the floating window ── */
+#lvx-root.lvx-remote { z-index: 1; }
+#lvx-root.lvx-remote .lvx-stage {
+  background: transparent;
+  backdrop-filter: none;
+}
+#lvx-root.lvx-remote .lvx-hud,
+#lvx-root.lvx-remote .lvx-upnext,
+#lvx-root.lvx-remote .lvx-progress,
+#lvx-root.lvx-remote .lvx-shortcuts-panel {
+  display: none !important;
+}
+
+/* ── In-tab text size / see-through (not needed while the TV shows lyrics) ── */
+.lvx-local-controls { display: flex; gap: 4px; }
+#lvx-root.lvx-windowed .lvx-local-controls { display: none; }
+
+/* ── Vocal reducer ── */
+.lvx-vocal-controls {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  pointer-events: auto;
+}
+.lvx-vocal-label {
+  min-width: 70px;
+  color: #b9a7ff;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+}
+.lvx-vocal-controls.lvx-vocal-on .lvx-vocal-label { color: #d9ccff; text-shadow: 0 0 8px rgba(185,167,255,0.6); }
+.lvx-vocal-slider {
+  width: 110px;
+  accent-color: #b9a7ff;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-vocal-preset {
+  border: 1px solid rgba(185,167,255,0.45);
+  border-radius: 5px;
+  background: rgba(185,167,255,0.08);
+  color: #e4dcff;
+  padding: 3px 6px;
+  font: inherit;
+  font-size: 10px;
+  font-weight: 800;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.lvx-vocal-preset:hover { background: rgba(185,167,255,0.2); }
+#lvx-root .lvx-hud { flex-wrap: wrap; }
+
+/* ── KARAOKE / MUSIC switch ── */
+.lvx-mode-switch {
+  display: flex;
+  border: 1px solid rgba(255,255,255,0.22);
+  border-radius: 7px;
+  overflow: hidden;
+  pointer-events: auto;
+  flex: none;
+}
+.lvx-mode-btn {
+  border: 0;
+  background: rgba(255,255,255,0.04);
+  color: rgba(255,255,255,0.6);
+  padding: 6px 11px;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  pointer-events: auto;
+  white-space: nowrap;
+}
+.lvx-mode-btn + .lvx-mode-btn { border-left: 1px solid rgba(255,255,255,0.22); }
+.lvx-mode-karaoke.lvx-mode-active { background: #ff3a7a; color: #fff; }
+.lvx-mode-music.lvx-mode-active { background: #3ad7ff; color: #04131a; }
+.lvx-vocal-preset:disabled, .lvx-vocal-slider:disabled { opacity: 0.35; cursor: not-allowed; }
+
+/* MUSIC mode: no lyrics in the tab either */
+#lvx-root.lvx-music .lvx-stage,
+#lvx-root.lvx-music .lvx-preview { visibility: hidden; }
+
+/* ── Floating, draggable control panel ── */
+#lvx-root .lvx-dock {
+  position: absolute;
+  left: 16px;
+  bottom: 90px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: min(920px, calc(100vw - 32px));
+  pointer-events: none;
+  z-index: 5;
+}
+#lvx-root .lvx-dock .lvx-hud,
+#lvx-root .lvx-dock .lvx-upnext {
+  position: relative;
+  left: auto;
+  right: auto;
+  top: auto;
+  bottom: auto;
+  max-width: 100%;
+  pointer-events: auto;
+  opacity: 1;
+  box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+}
+#lvx-root .lvx-dock .lvx-hud { max-width: min(920px, calc(100vw - 32px)); }
+.lvx-drag {
+  cursor: grab;
+  user-select: none;
+  color: rgba(255,255,255,0.55);
+  font-size: 16px;
+  line-height: 1;
+  padding: 0 2px;
+  pointer-events: auto;
+  touch-action: none;
+}
+.lvx-drag:active { cursor: grabbing; }
+.lvx-min-btn {
+  border: 1px solid rgba(255,255,255,0.18);
+  border-radius: 5px;
+  background: rgba(255,255,255,0.06);
+  color: rgba(255,255,255,0.75);
+  padding: 2px 6px;
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  pointer-events: auto;
+}
+/* Minimized: only handle, expand and KARAOKE/MUSIC stay */
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud > :not(.lvx-drag):not(.lvx-min-btn):not(.lvx-mode-switch):not(.lvx-top) { display: none !important; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-upnext { display: none !important; }
+.lvx-local-controls .lvx-on { background: rgba(33,230,193,0.2); color: #21e6c1; border-color: rgba(33,230,193,0.6); }
+
+/* Panel only (default): the page stays clear and usable — no dark layer */
+#lvx-root.lvx-panel-only .lvx-stage,
+#lvx-root.lvx-panel-only .lvx-preview,
+#lvx-root.lvx-panel-only .lvx-progress { display: none !important; }
+
+/* A stale copy left by an older or reloaded version of the extension never
+   shows (see data-lvx-live in content.js). */
+#lvx-root:not([data-lvx-live]) { display: none !important; }
+
+/* ── Stable panel layout: nothing moves when a label or the status text changes ── */
+#lvx-root .lvx-hud-label { min-width: 6.6em; }
+#lvx-root .lvx-quality-btn { min-width: 12.6em; text-align: center; }
+#lvx-root .lvx-vocal-label { min-width: 106px; }
+#lvx-root .lvx-vocal-preset { min-width: 46px; text-align: center; }
+#lvx-root .lvx-hud-text {
+  order: 99;              /* status message always on its own last line */
+  flex: 1 0 100%;
+  min-height: 1.2em;
+}
+#lvx-root .lvx-vocal-mode { min-width: 92px; border-style: dashed; }
+#lvx-root .lvx-upnext-btn[hidden] { display: none; }
+#lvx-root .lvx-upnext-btn.lvx-upnext-off { opacity: 0.55; text-decoration: line-through; }
+
+/* Upcoming line (bottom): bigger and easier to read for the singer.
+   The current line keeps its size. */
+#lvx-root .lvx-preview {
+  font-size: clamp(20px, 3.3vw, 48px);
+  max-width: 90vw;
+  white-space: normal;
+  text-align: center;
+  line-height: 1.12;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  bottom: 3.5vh;
+}
+#lvx-root.lvx-active .lvx-preview { opacity: 0.55; }
+/* keep the current line out of the upcoming-line strip at the bottom */
+#lvx-root .lvx-moment { bottom: 16vh; }
+
+/* ── Fixed panel: same size and same button positions at all times ── */
+#lvx-root .lvx-dock { position: absolute; }
+#lvx-root .lvx-dock .lvx-hud {
+  width: min(920px, calc(100vw - 32px));
+  box-sizing: border-box;
+}
+#lvx-root .lvx-dock .lvx-upnext {
+  position: absolute !important;
+  left: 0;
+  bottom: calc(100% + 8px);
+  top: auto !important;
+  width: min(400px, calc(100vw - 32px));
+}
+#lvx-root .lvx-dock .lvx-upnext.lvx-upnext-below { bottom: auto; top: calc(100% + 8px) !important; }
+#lvx-root .lvx-theme-btn { min-width: 8em; text-align: center; }
+#lvx-root .lvx-offset-badge {
+  display: inline-block;
+  min-width: 5.4em;
+  text-align: center;
+  font-size: 11px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  color: rgba(255,255,255,0.75);
+  border: 1px dashed rgba(255,255,255,0.25);
+  border-radius: 5px;
+  padding: 3px 4px;
+  white-space: nowrap;
+}
+#lvx-root .lvx-offset-badge[data-dir="early"] { color: #7fd8ff; border-color: rgba(127,216,255,0.5); }
+#lvx-root .lvx-offset-badge[data-dir="late"] { color: #ffb37f; border-color: rgba(255,179,127,0.5); }
+#lvx-root .lvx-row-break { flex-basis: 100%; height: 0; }
+#lvx-root .lvx-dock-min .lvx-row-break { display: none; }
+#lvx-root .lvx-hud > .lvx-stop { margin-left: auto; }
+
+/* fixed design width (scaled with zoom on narrow windows) */
+#lvx-root .lvx-dock .lvx-hud { width: 860px !important; max-width: none !important; }
+#lvx-root .lvx-dock .lvx-upnext { width: 400px; }
+/* the LYRICVIBE label is gone; warnings/errors color the status line instead */
+#lvx-root .lvx-hud-label { display: none !important; }
+#lvx-root .lvx-hud.lvx-warning .lvx-hud-text { color: #ffb020; }
+#lvx-root .lvx-hud.lvx-error .lvx-hud-text { color: #ff5a6a; }
+/* VENTANA: the main button, filled and a bit bigger */
+#lvx-root .lvx-window-btn, #lvx-root .lvx-hud > button.lvx-win-main {
+  background: #ff3a7a !important;
+  color: #fff !important;
+  border-color: #ff3a7a !important;
+  font-size: 12px !important;
+  padding: 6px 14px !important;
+  min-width: 112px;
+  text-align: center;
+}
+#lvx-root.lvx-windowed .lvx-hud > button.lvx-win-main { background: rgba(255,58,122,0.25) !important; }
+#lvx-root .lvx-dock { max-width: none !important; }
+
+/* ══ Panel layouts A (three columns) and D (side column) — v0.16 ══
+   Same buttons in both; CSS grid places them. Every button in a row has
+   the same height and each row is split in equal parts, so nothing moves. */
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a,
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-d {
+  display: grid !important;
+  gap: 8px;
+  padding: 10px;
+  align-items: stretch;
+  box-sizing: border-box;
+}
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a {
+  width: 860px !important;
+  grid-template-columns: 250px minmax(0, 1fr) 250px;
+  grid-template-areas: "top top top" "sync voice win" "sync voice tv" "foot foot foot";
+}
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-d {
+  width: 272px !important;
+  grid-template-columns: 18px 30px minmax(0, 1fr) 30px 30px;
+  grid-template-areas: "grip min title help stop" "win win win win win" "mode mode mode mode mode"
+    "qual qual qual qual qual" "sync sync sync sync sync" "voice voice voice voice voice"
+    "tv tv tv tv tv" "foot foot foot foot foot";
+}
+/* uniform buttons */
+#lvx-root .lvx-hud.lvx-lay-a button, #lvx-root .lvx-hud.lvx-lay-d button {
+  height: 30px; box-sizing: border-box; min-width: 0 !important; margin: 0 !important;
+  padding: 0 4px; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 11px; display: inline-flex; align-items: center; justify-content: center;
+}
+#lvx-root .lvx-hud.lvx-lay-a .lvx-sync-cell > *, #lvx-root .lvx-hud.lvx-lay-d .lvx-sync-cell > *,
+#lvx-root .lvx-hud.lvx-lay-a .lvx-tv-cell button, #lvx-root .lvx-hud.lvx-lay-d .lvx-tv-cell button,
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls > *, #lvx-root .lvx-hud.lvx-lay-d .lvx-vocal-controls > * { width: 100%; min-width: 0 !important; }
+/* cells */
+#lvx-root .lvx-hud .lvx-cell {
+  display: grid; gap: 6px; align-content: start; padding: 8px;
+  border: 1px solid rgba(255,255,255,0.12); border-radius: 7px; background: rgba(255,255,255,0.03);
+  min-width: 0;
+}
+#lvx-root .lvx-hud .lvx-cell-label {
+  grid-column: 1 / -1; font-size: 10px; letter-spacing: 0.12em; color: rgba(255,255,255,0.5); height: 13px;
+}
+#lvx-root .lvx-hud .lvx-panel-title { display: none; }
+/* top bar */
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top { grid-area: top; display: flex; align-items: center; gap: 8px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-help-btn { margin-left: auto !important; width: 30px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-stop { width: 30px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-quality-btn { width: 150px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-top { display: contents; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-drag { grid-area: grip; align-self: center; text-align: center; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-min-btn { grid-area: min; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-panel-title { display: block; grid-area: title; align-self: center; text-align: center; font-size: 10px; letter-spacing: 0.12em; color: rgba(255,255,255,0.5); white-space: nowrap; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-help-btn { grid-area: help; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-stop { grid-area: stop; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-mode-switch { grid-area: mode; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-mode-btn { width: 100%; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-quality-btn { grid-area: qual; width: 100%; }
+/* timing cell: [◀ ANTES][offset][DESPUÉS ▶] / [⟳ SINCRO AUTOMÁTICA] */
+#lvx-root .lvx-hud .lvx-sync-cell { grid-area: sync; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+#lvx-root .lvx-hud .lvx-sync-cell .lvx-offset-badge { height: 30px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; font-size: 12px; }
+#lvx-root .lvx-hud .lvx-sync-cell .lvx-quick-sync-btn { grid-column: 1 / -1; }
+/* voice cell */
+#lvx-root .lvx-hud .lvx-vocal-controls.lvx-cell { grid-area: voice; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#lvx-root .lvx-hud .lvx-vocal-controls .lvx-vocal-label { grid-column: 1 / -1; height: 14px; font-size: 11px; }
+#lvx-root .lvx-hud .lvx-vocal-controls .lvx-vocal-slider { grid-column: 1 / -1; height: 22px; margin: 0; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls.lvx-cell { grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 1.6fr); }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-vocal-controls .lvx-vocal-mode { grid-column: 1 / -1; }
+/* VENTANA: the biggest button in both layouts */
+#lvx-root .lvx-hud.lvx-lay-a > button.lvx-win-main, #lvx-root .lvx-hud.lvx-lay-d > button.lvx-win-main {
+  grid-area: win; width: 100%; height: 46px; font-size: 15px !important; padding: 0 !important;
+}
+/* TV cell: [VISTA][SAMAY] / [A−][A+][⛶][✕ TV]  (TV closed: [LETRA ACÁ][SAMAY] / [A−][A+]) */
+#lvx-root .lvx-hud .lvx-tv-cell { grid-area: tv; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-label { display: none !important; }
+#lvx-root.lvx-windowed .lvx-hud .lvx-tv-cell .lvx-remote-controls { display: contents; }
+#lvx-root:not(.lvx-windowed) .lvx-hud .lvx-tv-cell .lvx-local-controls { display: contents; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-controls > button:first-of-type,
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-local-controls > button:first-child { grid-column: span 2; order: 1; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-theme-btn { grid-column: span 2; order: 2; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-remote-controls > button,
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-local-controls > button { order: 3; }
+#lvx-root .lvx-hud .lvx-tv-cell .lvx-cell-label { order: 0; }
+/* footer: status · LISTA · LATERAL/ANCHO */
+#lvx-root .lvx-hud .lvx-foot { grid-area: foot; display: grid; gap: 6px; align-items: center; min-width: 0; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { grid-template-columns: minmax(0, 1fr) 110px 110px; border-top: 1px solid rgba(255,255,255,0.1); padding-top: 8px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+#lvx-root .lvx-hud .lvx-foot .lvx-hud-text { order: 0; flex: none; min-width: 0; height: 1.3em; text-transform: none; font-weight: 600; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot .lvx-hud-text { grid-column: 1 / -1; order: 5; text-align: center; }
+#lvx-root .lvx-hud .lvx-foot .lvx-upnext-btn, #lvx-root .lvx-hud .lvx-foot .lvx-layout-btn { width: 100%; }
+/* minimized: just the handle, expand and KARAOKE/MÚSICA */
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud.lvx-lay-a, #lvx-root .lvx-dock.lvx-dock-min .lvx-hud.lvx-lay-d {
+  display: flex !important; width: auto !important; gap: 8px; align-items: center;
+}
+#lvx-root .lvx-dock.lvx-dock-min .lvx-hud > .lvx-top { display: flex !important; align-items: center; gap: 8px; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-top > :not(.lvx-drag):not(.lvx-min-btn):not(.lvx-mode-switch) { display: none !important; }
+#lvx-root .lvx-dock.lvx-dock-min .lvx-mode-switch { display: flex !important; }
+/* the up-next list fits under/over the narrow column */
+#lvx-root .lvx-dock.lvx-dock-d .lvx-upnext { width: 272px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-d .lvx-help-btn { border-radius: 5px !important; width: 30px; }
+#lvx-root .lvx-hud .lvx-foot .lvx-hud-text { height: auto; min-height: 1.4em; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ══ v0.16.1: solid panel (adjustable), floating list, compact wide layout ══ */
+#lvx-root { --lvx-pa: 0.95; }
+#lvx-root .lvx-dock .lvx-hud, #lvx-root .lvx-upnext {
+  background: rgba(14, 14, 20, var(--lvx-pa)) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+}
+#lvx-root .lvx-hud .lvx-cell { background: rgba(255,255,255,0.035); }
+/* floating up-next list, not tied to the panel */
+#lvx-root .lvx-upnext.lvx-upnext-free {
+  position: absolute !important; right: auto !important; bottom: auto !important;
+  width: 340px; max-width: calc(100vw - 16px); z-index: 6; box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  max-height: 60vh; overflow: auto;
+}
+#lvx-root .lvx-upnext-free .lvx-upnext-head { cursor: grab; user-select: none; touch-action: none; padding: 2px 0 4px; }
+#lvx-root .lvx-upnext-free .lvx-upnext-head:active { cursor: grabbing; }
+/* opacity slider in the footer */
+#lvx-root .lvx-hud .lvx-alpha { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 0.1em; color: rgba(255,255,255,0.5); min-width: 0; }
+#lvx-root .lvx-hud .lvx-alpha-slider { width: 100%; min-width: 0; margin: 0; accent-color: #9aa0b4; cursor: pointer; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { grid-template-columns: minmax(0, 1fr) 150px 96px 96px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot .lvx-alpha { grid-column: 1 / -1; order: 4; }
+/* compact wide layout A: 780 px, 26 px buttons, three cells of equal height */
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a {
+  width: 780px !important; gap: 6px; padding: 8px;
+  grid-template-columns: 220px minmax(0, 1fr) 220px;
+}
+#lvx-root .lvx-hud.lvx-lay-a button { height: 26px; font-size: 10.5px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-mode-btn { height: 26px; padding: 0 10px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-quality-btn { width: 140px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-cell { padding: 6px; gap: 5px; align-content: space-between; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-sync-cell .lvx-offset-badge { height: 26px; font-size: 11px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls .lvx-vocal-slider { height: 18px; }
+#lvx-root .lvx-hud.lvx-lay-a > button.lvx-win-main { height: 34px; font-size: 13px !important; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-tv-cell > .lvx-cell-label { display: none; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-stop { width: 26px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { padding-top: 6px; }
+/* the floating TV window never shows the control panel or the list */
+#lvx-root.lvx-remote .lvx-dock, #lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-a,
+#lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-d, #lvx-root.lvx-remote .lvx-upnext.lvx-upnext-free { display: none !important; }
+/* lyrics style drop-down: same size as the buttons around it */
+#lvx-root .lvx-hud select.lvx-theme-select {
+  height: 30px; box-sizing: border-box; width: 100%; min-width: 0 !important; margin: 0;
+  padding: 0 22px 0 8px; border: 1px solid rgba(255,255,255,0.22); border-radius: 5px;
+  background: rgba(255,255,255,0.06) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%23bbb'/></svg>") no-repeat right 8px center;
+  color: #fff; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
+  appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis;
+}
+#lvx-root .lvx-hud.lvx-lay-a select.lvx-theme-select { height: 26px; font-size: 10.5px; }
+#lvx-root .lvx-hud select.lvx-theme-select option { background: #15151c; color: #fff; }
+#lvx-root .lvx-hud select.lvx-theme-select:focus-visible { outline: 2px solid #3ad7ff; }
+/* nothing may stick out of the panel, whatever font the system uses */
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a, #lvx-root .lvx-dock .lvx-hud.lvx-lay-d { overflow: hidden; }
+#lvx-root .lvx-hud .lvx-cell > *, #lvx-root .lvx-hud .lvx-foot > * { min-width: 0; }
+#lvx-root .lvx-hud .lvx-mode-switch .lvx-mode-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* no black letterbox bars above/below the lyrics (CINEMA layout) */
+#lvx-root .lvx-layout-cinema::before, #lvx-root .lvx-layout-cinema::after { display: none !important; content: none !important; }
+
+/* fitMoment measures words without their entry animation */
+#lvx-root .lvx-measuring, #lvx-root .lvx-measuring * { animation: none !important; transition: none !important; }
+#lvx-root .lvx-measuring .lvx-word { transform: none !important; }
+
+/* ═══════════════════════════════════════════════════════════════
+   3K · AMBIENCE LAYER (fx.js) + 3D EXITS + COLOUR GRADIENTS
+   ═══════════════════════════════════════════════════════════════ */
+#lvx-root .lvx-fx { position: absolute; inset: 0; pointer-events: none; overflow: hidden; z-index: 0; opacity: 1; transition: opacity 600ms ease; contain: strict; }
+#lvx-root .lvx-fx.lvx-fx-off { opacity: 0; }
+#lvx-root .lvx-fx-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+#lvx-root .lvx-fx-css, #lvx-root .lvx-fx-css i { position: absolute; inset: 0; display: block; }
+#lvx-root .lvx-fx-css i { opacity: 0; }
+#lvx-root .lvx-stage > .lvx-moment, #lvx-root .lvx-stage > .lvx-flow-container { z-index: 1; }
+
+/* MATRIX: faint green floor glow under the rain */
+#lvx-root .lvx-fx[data-fx="matrix"] .lvx-fx-a { opacity: 1; background: radial-gradient(120% 60% at 50% 110%, rgba(0,255,65,0.10), transparent 60%); }
+/* FIRE: warm haze breathing from the bottom */
+#lvx-root .lvx-fx[data-fx="fire"] .lvx-fx-a { opacity: 1; background: radial-gradient(90% 55% at 50% 115%, rgba(255,90,0,0.30), rgba(255,40,0,0.10) 45%, transparent 70%); animation: lvxFxBreath 3.2s ease-in-out infinite; transform-origin: 50% 100%; }
+#lvx-root .lvx-fx[data-fx="fire"] .lvx-fx-b { opacity: 1; background: radial-gradient(60% 40% at 30% 112%, rgba(255,160,40,0.16), transparent 70%); animation: lvxFxBreath 2.3s ease-in-out -1s infinite; transform-origin: 30% 100%; }
+/* NEON: two coloured tube hazes that slowly trade places */
+#lvx-root .lvx-fx[data-fx="neon"] .lvx-fx-a { opacity: 1; background: radial-gradient(50% 35% at 20% 30%, rgba(0,255,234,0.10), transparent 70%); animation: lvxFxDrift 14s ease-in-out infinite alternate; }
+#lvx-root .lvx-fx[data-fx="neon"] .lvx-fx-b { opacity: 1; background: radial-gradient(50% 35% at 80% 70%, rgba(255,45,120,0.10), transparent 70%); animation: lvxFxDrift 17s ease-in-out -6s infinite alternate-reverse; }
+#lvx-root .lvx-fx[data-fx="neon"] .lvx-fx-c { opacity: 1; background: linear-gradient(180deg, transparent 78%, rgba(0,255,234,0.05) 92%, rgba(255,45,120,0.06)); }
+/* COSMIC: a nebula behind the stars */
+#lvx-root .lvx-fx[data-fx="cosmic"] .lvx-fx-a { opacity: 1; background: radial-gradient(45% 40% at 25% 35%, rgba(150,80,255,0.13), transparent 70%), radial-gradient(40% 35% at 78% 65%, rgba(60,120,255,0.10), transparent 70%); animation: lvxFxDrift 30s ease-in-out infinite alternate; }
+/* AURORA: colour ribbons (pre-blurred gradients, moved with transforms only) */
+#lvx-root .lvx-fx[data-fx="aurora"] .lvx-fx-a { opacity: 1; inset: -20%; background: radial-gradient(40% 18% at 30% 30%, rgba(127,255,212,0.20), transparent 70%), radial-gradient(35% 14% at 65% 25%, rgba(110,160,255,0.16), transparent 70%); animation: lvxFxRibbon 16s ease-in-out infinite alternate; }
+#lvx-root .lvx-fx[data-fx="aurora"] .lvx-fx-b { opacity: 1; inset: -20%; background: radial-gradient(38% 16% at 55% 40%, rgba(190,120,255,0.14), transparent 70%); animation: lvxFxRibbon 21s ease-in-out -8s infinite alternate-reverse; }
+/* RETRO: scanlines + a horizon grid that rolls toward you */
+#lvx-root .lvx-fx[data-fx="retro"] .lvx-fx-a { opacity: 1; background: repeating-linear-gradient(180deg, rgba(0,0,0,0.22) 0 1px, transparent 1px 3px); }
+#lvx-root .lvx-fx[data-fx="retro"] .lvx-fx-b { opacity: 0.55; top: 62%; inset-inline: -50%; bottom: -10%; background-image: linear-gradient(rgba(255,60,200,0.55) 1px, transparent 1px), linear-gradient(90deg, rgba(255,60,200,0.45) 1px, transparent 1px); background-size: 60px 60px; transform: perspective(420px) rotateX(62deg); transform-origin: 50% 0; animation: lvxFxGrid 2.4s linear infinite; mask-image: linear-gradient(180deg, transparent, #000 45%); -webkit-mask-image: linear-gradient(180deg, transparent, #000 45%); }
+#lvx-root .lvx-fx[data-fx="retro"] .lvx-fx-c { opacity: 1; top: 50%; height: 14%; bottom: auto; background: linear-gradient(180deg, transparent, rgba(255,120,40,0.18), transparent); }
+/* GLASS: a slow light sweep */
+#lvx-root .lvx-fx[data-fx="glass"] .lvx-fx-a { opacity: 1; inset: -10% -60%; background: linear-gradient(105deg, transparent 42%, rgba(255,255,255,0.07) 50%, transparent 58%); animation: lvxFxSweep 7s ease-in-out infinite; }
+/* VINYL: grooves turning, warm vignette */
+#lvx-root .lvx-fx[data-fx="vinyl"] .lvx-fx-a { opacity: 0.5; inset: auto; width: 140vmax; height: 140vmax; left: 50%; top: 50%; margin: -70vmax 0 0 -70vmax; border-radius: 50%; background: repeating-radial-gradient(circle, rgba(245,222,179,0.045) 0 1px, transparent 1px 5px), conic-gradient(from 0deg, transparent, rgba(255,255,255,0.05), transparent 30%, transparent 50%, rgba(255,255,255,0.05), transparent 80%); animation: lvxFxSpin 24s linear infinite; }
+#lvx-root .lvx-fx[data-fx="vinyl"] .lvx-fx-b { opacity: 1; background: radial-gradient(ellipse at center, transparent 45%, rgba(40,20,0,0.45)); }
+/* HYPE: a flash at each new line (restarted by the new moment) */
+#lvx-root .lvx-fx[data-fx="hype"] .lvx-fx-a { opacity: 1; background: radial-gradient(60% 50% at 50% 50%, rgba(255,255,255,0.10), transparent 70%); animation: lvxFxBreath 0.9s ease-in-out infinite; }
+/* ELEGANT / SOFT: soft vignettes behind the particles */
+#lvx-root .lvx-fx[data-fx="elegant"] .lvx-fx-a { opacity: 1; background: radial-gradient(70% 60% at 50% 50%, rgba(232,213,183,0.06), transparent 70%); }
+#lvx-root .lvx-fx[data-fx="soft"] .lvx-fx-a { opacity: 1; background: radial-gradient(70% 60% at 50% 40%, rgba(255,180,194,0.07), transparent 70%); }
+
+@keyframes lvxFxBreath { 0%, 100% { transform: scale(1); opacity: 0.75; } 50% { transform: scale(1.06); opacity: 1; } }
+@keyframes lvxFxDrift { from { transform: translate(-4%, -3%); } to { transform: translate(5%, 4%); } }
+@keyframes lvxFxRibbon { from { transform: translate(-6%, -2%) rotate(-4deg) scale(1); } to { transform: translate(6%, 3%) rotate(5deg) scale(1.12); } }
+@keyframes lvxFxGrid { from { background-position: 0 0, 0 0; } to { background-position: 0 60px, 0 0; } }
+@keyframes lvxFxSweep { 0% { transform: translateX(-40%); } 60%, 100% { transform: translateX(40%); } }
+@keyframes lvxFxSpin { to { transform: rotate(360deg); } }
+
+/* ── COLOUR GRADIENTS in the lyrics (glow moved to a filter on the layer
+      so it does not paint over the gradient) ── */
+#lvx-root[data-lvx-theme="fire"]    .lvx-text { --lvx-grad: linear-gradient(180deg, #FFF3B0 0%, #FFB13B 38%, #FF5A1F 72%, #C81D11 100%); filter: drop-shadow(0 0 14px rgba(255,90,0,0.45)); }
+#lvx-root[data-lvx-theme="neon"]    .lvx-text.lvx-main, #lvx-root[data-lvx-theme="neon"] .lvx-text.lvx-punch { --lvx-grad: linear-gradient(180deg, #CFFFFB 0%, #00FFEA 45%, #3FA9FF 100%); filter: drop-shadow(0 0 12px rgba(0,255,234,0.5)); }
+#lvx-root[data-lvx-theme="cosmic"]  .lvx-text { --lvx-grad: linear-gradient(180deg, #FFFFFF 0%, #E9C8FF 35%, #A98BFF 70%, #78B4FF 100%); filter: drop-shadow(0 0 14px rgba(170,120,255,0.45)); }
+#lvx-root[data-lvx-theme="aurora"]  .lvx-text { --lvx-grad: linear-gradient(180deg, #B9FFE9 0%, #7FFFD4 30%, #6FC8FF 65%, #B48CFF 100%); filter: drop-shadow(0 0 14px rgba(127,255,212,0.35)); }
+#lvx-root[data-lvx-theme="elegant"] .lvx-text { --lvx-grad: linear-gradient(180deg, #FFF6E2 0%, #E8D5B7 40%, #C9A86A 75%, #9C7A3C 100%); filter: drop-shadow(0 2px 10px rgba(201,168,106,0.30)); }
+#lvx-root[data-lvx-theme="retro"]   .lvx-text { --lvx-grad: linear-gradient(180deg, #FFF06A 0%, #FFB43A 45%, #FF4FA3 100%); filter: drop-shadow(3px 3px 0 rgba(120,0,90,0.7)); }
+#lvx-root[data-lvx-theme="matrix"]  .lvx-text { --lvx-grad: linear-gradient(180deg, #D8FFE0 0%, #39FF6A 45%, #00B33C 100%); filter: drop-shadow(0 0 10px rgba(0,255,65,0.45)); }
+#lvx-root[data-lvx-theme="vinyl"]   .lvx-text { --lvx-grad: linear-gradient(180deg, #FFF4DC 0%, #F5DEB3 55%, #D9A86C 100%); filter: drop-shadow(0 2px 8px rgba(0,0,0,0.5)); }
+#lvx-root[data-lvx-theme="soft"]    .lvx-text { --lvx-grad: linear-gradient(180deg, #FFF0F4 0%, #FFB4C2 55%, #D9B8FF 100%); filter: drop-shadow(0 0 12px rgba(255,180,194,0.30)); }
+#lvx-root[data-lvx-theme] .lvx-text .lvx-word { background-image: var(--lvx-grad, none); }
+#lvx-root[data-lvx-theme="fire"] .lvx-text .lvx-word, #lvx-root[data-lvx-theme="neon"] .lvx-main .lvx-word, #lvx-root[data-lvx-theme="neon"] .lvx-punch .lvx-word,
+#lvx-root[data-lvx-theme="cosmic"] .lvx-text .lvx-word, #lvx-root[data-lvx-theme="aurora"] .lvx-text .lvx-word, #lvx-root[data-lvx-theme="elegant"] .lvx-text .lvx-word,
+#lvx-root[data-lvx-theme="retro"] .lvx-text .lvx-word, #lvx-root[data-lvx-theme="matrix"] .lvx-text .lvx-word, #lvx-root[data-lvx-theme="vinyl"] .lvx-text .lvx-word,
+#lvx-root[data-lvx-theme="soft"] .lvx-text .lvx-word {
+  -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent; color: transparent; text-shadow: none;
+}
+#lvx-root.lvx-lite .lvx-text { filter: none !important; }
+
+/* ── 3D EXITS ── each word leaves on its own, a few ms after the previous one */
+#lvx-root .lvx-moment.lvx-out.lvx-exit { opacity: 1; filter: none; transition: none; }
+#lvx-root .lvx-moment.lvx-exit .lvx-word-row { perspective: 640px; perspective-origin: 50% 50%; }
+#lvx-root .lvx-moment.lvx-exit .lvx-word:not(.lvx-in) { visibility: hidden; }
+#lvx-root .lvx-moment.lvx-exit .lvx-word.lvx-in {
+  transition: none;
+  animation: lvxExitZoom 620ms cubic-bezier(0.22, 0.61, 0.36, 1) min(calc(var(--i, 0) * 18ms), 140ms) both;
+  will-change: transform, opacity, filter;
+}
+/* SAMAY / default: towards the viewer, tilting on two axes, blurring */
+@keyframes lvxExitZoom { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; scale: 1.45; rotate: 1 -0.6 0 calc(var(--r, 0) * 38deg); translate: 0 -0.15em 140px; filter: blur(10px); }}
+
+#lvx-root[data-lvx-theme="clean"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitClean; animation-duration: 520ms; }
+@keyframes lvxExitClean { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; translate: 0 -0.5em; scale: 1.06; filter: blur(6px); }}
+
+#lvx-root[data-lvx-theme="neon"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitNeon; animation-duration: 700ms; animation-timing-function: linear; }
+@keyframes lvxExitNeon { 0% { opacity: 1; } 45% { opacity: 0.7; } 
+  8%  { filter: brightness(2.2) drop-shadow(0 0 18px #00FFEA); }
+  14% { filter: brightness(0.25); }
+  22% { filter: brightness(1.8) drop-shadow(0 0 22px #FF2D78); }
+  30% { filter: brightness(0.15); }
+  40% { filter: brightness(2.6) drop-shadow(0 0 30px #00FFEA); scale: 1 1; }
+  100% { opacity: 0; scale: 1.06 0.02; filter: brightness(3) blur(3px); }}
+
+#lvx-root[data-lvx-theme="fire"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitFire; animation-duration: 780ms; }
+@keyframes lvxExitFire { 0% { opacity: 1; } 40% { opacity: 0.28; } 
+  35% { filter: brightness(1.6) saturate(1.5) blur(1px); }
+  to { opacity: 0; translate: calc(var(--r, 0) * 0.3em) -1.1em 60px; scale: 1.18 1.35; rotate: 0 0 1 calc(var(--r, 0) * 10deg); filter: brightness(0.6) saturate(2) blur(9px) hue-rotate(-18deg); }}
+
+#lvx-root[data-lvx-theme="matrix"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitMatrix; animation-duration: 760ms; animation-delay: calc((var(--r, 0) + 1) * 60ms); }
+@keyframes lvxExitMatrix { 0% { opacity: 1; } 40% { opacity: 0.28; } 
+  20% { filter: brightness(1.7) drop-shadow(0 0 8px #00FF41); }
+  to { opacity: 0; translate: 0 1.6em -40px; rotate: 1 0 0 85deg; scale: 1 1.25; filter: blur(3px) brightness(0.8); }}
+
+#lvx-root[data-lvx-theme="cosmic"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitWarp; animation-duration: 900ms; }
+@keyframes lvxExitWarp { 0% { opacity: 1; } 40% { opacity: 0.28; } 
+  30% { filter: brightness(1.5) blur(0.5px); }
+  to { opacity: 0; translate: calc(var(--r, 0) * 0.6em) 0 -900px; rotate: 0.4 1 0.2 calc(var(--r, 0) * 70deg); scale: 0.6; filter: blur(5px) brightness(1.8) hue-rotate(40deg); }}
+
+#lvx-root[data-lvx-theme="aurora"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitAurora; animation-duration: 820ms; }
+@keyframes lvxExitAurora { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; rotate: 0 1 0.15 calc(80deg + var(--r, 0) * 20deg); translate: calc(var(--r, 0) * 0.25em) -0.3em 60px; scale: 1.05; filter: blur(9px) hue-rotate(90deg); }}
+
+#lvx-root[data-lvx-theme="glass"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitGlass; animation-duration: 640ms; }
+@keyframes lvxExitGlass { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; rotate: 1 0 0 -78deg; translate: 0 -0.5em 30px; scale: 1.05; filter: blur(8px) brightness(1.4); }}
+
+#lvx-root[data-lvx-theme="hype"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitHype; animation-duration: 520ms; animation-delay: 0ms; }
+@keyframes lvxExitHype { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; scale: 1.9; rotate: 0.3 0.3 1 calc(var(--r, 0) * 55deg); translate: calc(var(--r, 0) * 1em) calc(var(--r, 0) * -0.8em) 200px; filter: blur(12px); }}
+
+#lvx-root[data-lvx-theme="soft"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitSoft; animation-duration: 900ms; }
+@keyframes lvxExitSoft { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; scale: 1.18; translate: 0 -0.25em; filter: blur(16px) brightness(1.3); }}
+
+#lvx-root[data-lvx-theme="retro"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitRetro; animation-duration: 700ms; animation-timing-function: steps(10, end); }
+@keyframes lvxExitRetro { 0% { opacity: 1; } 40% { opacity: 0.28; } 
+  30% { filter: drop-shadow(-4px 0 0 #00F0FF) drop-shadow(4px 0 0 #FF2D9A); }
+  to { opacity: 0; rotate: 1 0 0 72deg; translate: 0 -0.9em -120px; scale: 0.9; filter: drop-shadow(-8px 0 0 #00F0FF) drop-shadow(8px 0 0 #FF2D9A) blur(2px); }}
+
+#lvx-root[data-lvx-theme="elegant"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitElegant; animation-duration: 950ms; }
+@keyframes lvxExitElegant { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; rotate: 0 1 0 -55deg; translate: 0.6em -0.2em 40px; filter: blur(7px) brightness(1.25) sepia(0.4); }}
+
+#lvx-root[data-lvx-theme="vinyl"] .lvx-moment.lvx-exit .lvx-word { animation-name: lvxExitVinyl; animation-duration: 820ms; }
+@keyframes lvxExitVinyl { 0% { opacity: 1; } 40% { opacity: 0.28; }  to { opacity: 0; rotate: 0 0 1 calc(var(--r, 0) * 160deg + 90deg); scale: 0.25; translate: calc(var(--r, 0) * -1em) 0.5em; filter: blur(5px) sepia(0.6); }}
+
+#lvx-root.lvx-lite .lvx-moment.lvx-exit .lvx-word.lvx-in { animation: none; opacity: 0; transition: opacity 200ms ease; }
+@media (prefers-reduced-motion: reduce) { #lvx-root .lvx-moment.lvx-exit .lvx-word { animation-duration: 200ms; } }
+
+/* Light effects (set automatically on slow graphics) */
+#lvx-root.lvx-fx-low .lvx-fx-css i { animation: none !important; }
+#lvx-root.lvx-fx-low .lvx-fx-canvas { display: none; }
+#lvx-root.lvx-fx-low .lvx-text { filter: none !important; }
+#lvx-root.lvx-fx-low .lvx-moment.lvx-exit .lvx-word.lvx-in { filter: none !important; }

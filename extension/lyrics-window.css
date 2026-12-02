@@ -1,0 +1,265 @@
+:root {
+  --lw-bg: #07060b;
+  --lw-ink: #f4f1ff;
+  --lw-dim: rgba(244, 241, 255, 0.38);
+  --lw-faint: rgba(244, 241, 255, 0.2);
+  --lw-sung: #ffd23f;
+  --lw-accent: #ff4f8b;
+  --lw-scale: 1;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--lw-bg);
+  color: var(--lw-ink);
+  font-family: "Segoe UI", system-ui, -apple-system, Roboto, Arial, sans-serif;
+  overflow: hidden;
+  user-select: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 50% 120%, rgba(255, 79, 139, 0.16), transparent 60%),
+    var(--lw-bg);
+}
+
+.lw-line { text-shadow: 0 2px 18px rgba(0, 0, 0, 0.65); }
+
+body.lw-idle { cursor: none; }
+
+/* Cover art of the current song, blurred and darkened for contrast */
+.lw-bg {
+  position: fixed;
+  inset: -24px;
+  z-index: -2;
+  background-size: cover;
+  background-position: center;
+  filter: blur(6px) brightness(0.55) saturate(1.1);
+  opacity: 0;
+  transition: opacity 0.8s ease, background-image 0.8s ease;
+}
+.lw-bg.lw-has-art { opacity: 1; }
+
+.lw-shade {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0.45) 0%, rgba(0, 0, 0, 0.25) 70%, rgba(0, 0, 0, 0.5) 100%);
+}
+
+.lw-cover {
+  width: 34px;
+  height: 34px;
+  border-radius: 4px;
+  object-fit: cover;
+}
+.lw-cover[hidden] { display: none; }
+
+/* Karaoke check: always visible, top-right */
+.lw-quality {
+  flex: 0 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 46vw;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.55);
+  border: 1px solid currentColor;
+  font-size: max(12px, 1.6vmin);
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+.lw-quality[hidden] { display: none; }
+.lw-quality[data-level="good"] { color: #3ddc84; }
+.lw-quality[data-level="warn"] { color: #ffb020; }
+.lw-quality[data-level="bad"]  { color: #ff4d5e; }
+.lw-quality-dot { width: 0.8em; height: 0.8em; border-radius: 50%; background: currentColor; flex: none; }
+.lw-quality-reason {
+  font-weight: 600;
+  letter-spacing: 0;
+  color: rgba(244, 241, 255, 0.75);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lw-quality[data-level="good"] .lw-quality-reason { display: none; }
+body.lw-idle .lw-quality[data-level="good"] { opacity: 0.35; }
+
+
+
+.lw-bar {
+  position: fixed;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 14px;
+  background: linear-gradient(180deg, rgba(0, 0, 0, 0.55), transparent);
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: var(--lw-dim);
+  transition: opacity 0.4s ease;
+  flex: none;
+}
+
+/* Idle: hide toolbar & cursor but keep the karaoke check visible */
+body.lw-idle .lw-bar { background: none; }
+body.lw-idle .lw-bar > :not(.lw-quality) { opacity: 0; transition: opacity 0.4s ease; }
+
+.lw-brand { font-weight: 800; color: var(--lw-accent); }
+
+.lw-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.lw-controls { display: flex; gap: 6px; }
+
+.lw-controls button {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--lw-ink);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 4px 9px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.lw-controls button:hover { background: rgba(255, 255, 255, 0.16); }
+
+.lw-stage {
+  flex: 1;
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: calc(1.6vh * var(--lw-scale));
+  padding: 0 5vw;
+  text-align: center;
+  min-height: 0;
+}
+
+.lw-line {
+  max-width: 100%;
+  line-height: 1.18;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+  transition: opacity 0.25s ease;
+}
+
+.lw-prev { font-size: calc(3.2vmin * var(--lw-scale)); color: var(--lw-faint); font-weight: 600; }
+.lw-current { font-size: calc(7.4vmin * var(--lw-scale)); min-height: 1.2em; }
+.lw-next { font-size: calc(6vmin * var(--lw-scale)); color: var(--lw-dim); font-weight: 700; }
+.lw-next2 { font-size: calc(4.2vmin * var(--lw-scale)); color: var(--lw-faint); font-weight: 600; }
+
+/* Karaoke fill: each word is painted left→right as it is sung (--p = 0..100%) */
+.lw-word {
+  --p: 0%;
+  background: linear-gradient(90deg, var(--lw-sung) var(--p), var(--lw-ink) var(--p));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.lw-countdown {
+  display: flex;
+  gap: 1.4vmin;
+  height: 2.4vmin;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.lw-countdown.lw-show { opacity: 1; }
+
+.lw-countdown i {
+  width: 2.4vmin;
+  height: 2.4vmin;
+  border-radius: 50%;
+  background: var(--lw-accent);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.lw-countdown i.lw-off { opacity: 0.15; transform: scale(0.7); }
+
+.lw-status {
+  position: fixed;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 6vw;
+  text-align: center;
+  pointer-events: none;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+  font-size: calc(3.4vmin * var(--lw-scale));
+  color: var(--lw-dim);
+  font-weight: 600;
+}
+
+.lw-status:empty { display: none; }
+
+.lw-progress { position: relative; z-index: 21; height: 4px; background: rgba(255, 255, 255, 0.06); flex: none; }
+.lw-progress-fill { height: 100%; width: 0%; background: var(--lw-accent); }
+
+/* Modes: plugin theme (same renderer/animations as the tab) or karaoke view */
+body.lw-mode-theme .lw-stage { visibility: hidden; }
+body.lw-mode-karaoke #lvx-root,
+html.lw-mode-karaoke #lvx-root { display: none !important; }
+body.lw-has-status #lvx-root,
+html.lw-has-status #lvx-root,
+body.lw-has-status .lw-stage { visibility: hidden; }
+
+/* MUSIC mode: logo made of particles, no lyrics */
+.lw-logo {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  background: #f7f7f7;
+  display: none;
+}
+body.lw-screen-logo .lw-logo { display: block; }
+body.lw-screen-logo { cursor: none; }
+.lw-logo-canvas { position: absolute; inset: 0; }
+.lw-nowplaying {
+  /* top-left corner: the bottom is the blinking sign of the MUSIC scene */
+  position: absolute;
+  left: 3vw;
+  top: 3vh;
+  z-index: 2;
+  max-width: 45vw;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: max(13px, 2vmin);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #aaaaaa;
+  mix-blend-mode: difference;   /* reads on the light day and the dark night scene */
+}
+html.lw-screen-logo #lvx-root { display: none !important; }
+
+/* The TV shows only the lyrics (or the MUSIC scene): no signs, badges or
+   status messages. The karaoke check and every warning stay on the laptop. */
+.lw-quality,
+.lw-status,
+#lvx-root .lvx-hud,
+#lvx-root .lvx-quality-btn { display: none !important; }
