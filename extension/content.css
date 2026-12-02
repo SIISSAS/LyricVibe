@@ -2582,3 +2582,14 @@
 /* the floating TV window never shows the control panel or the list */
 #lvx-root.lvx-remote .lvx-dock, #lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-a,
 #lvx-root.lvx-remote .lvx-dock .lvx-hud.lvx-lay-d, #lvx-root.lvx-remote .lvx-upnext.lvx-upnext-free { display: none !important; }
+/* lyrics style drop-down: same size as the buttons around it */
+#lvx-root .lvx-hud select.lvx-theme-select {
+  height: 30px; box-sizing: border-box; width: 100%; min-width: 0 !important; margin: 0;
+  padding: 0 22px 0 8px; border: 1px solid rgba(255,255,255,0.22); border-radius: 5px;
+  background: rgba(255,255,255,0.06) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0l5 6 5-6z' fill='%23bbb'/></svg>") no-repeat right 8px center;
+  color: #fff; font: inherit; font-size: 11px; font-weight: 800; letter-spacing: 0.05em;
+  appearance: none; -webkit-appearance: none; cursor: pointer; text-overflow: ellipsis;
+}
+#lvx-root .lvx-hud.lvx-lay-a select.lvx-theme-select { height: 26px; font-size: 10.5px; }
+#lvx-root .lvx-hud select.lvx-theme-select option { background: #15151c; color: #fff; }
+#lvx-root .lvx-hud select.lvx-theme-select:focus-visible { outline: 2px solid #3ad7ff; }

@@ -171,11 +171,25 @@
     teardown();
   });
 
-  const themeButton = document.createElement('button');
-  themeButton.className = 'lvx-theme-btn';
-  themeButton.textContent = 'SAMAY';
-  themeButton.title = 'Cambiar estilo de la letra (T)';
-  themeButton.addEventListener('click', () => cycleTheme());
+  /* Lyrics style: a drop-down list, so any style is one pick away
+     (T / Shift+T still step through them). */
+  const themeButton = document.createElement('select');
+  themeButton.className = 'lvx-theme-btn lvx-theme-select';
+  themeButton.title = 'Estilo de la letra (T siguiente · Shift+T anterior)';
+  THEMES.forEach((t) => {
+    const o = document.createElement('option');
+    o.value = t;
+    o.textContent = `✦ ${THEME_LABELS[t] || t.toUpperCase()}`;
+    themeButton.appendChild(o);
+  });
+  themeButton.value = 'samay';
+  themeButton.addEventListener('change', () => {
+    applyTheme(themeButton.value);
+    setHud(`Estilo: ${THEME_LABELS[themeButton.value]}`, false, false);
+    themeButton.blur();
+  });
+  // keys typed while the list is focused must not trigger the shortcuts
+  themeButton.addEventListener('keydown', (e) => e.stopPropagation());
 
   const syncEarlier = document.createElement('button');
   syncEarlier.className = 'lvx-sync-btn';
@@ -3330,7 +3344,7 @@
     } else {
       root.setAttribute('data-lvx-theme', name);
     }
-    themeButton.textContent = THEME_LABELS[name] || name.toUpperCase();
+    if (themeButton.value !== name) themeButton.value = name;
     if (REMOTE) return; // the window follows the tab's theme, never sets it
     try {
       chrome.storage.local.set({ lvxTheme: name });
