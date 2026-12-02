@@ -93,6 +93,7 @@ Two layouts, switched with **⇆ LATERAL / ⇆ ANCHO** (remembered):
 - **ANCHO (A)**: three columns, lyrics timing | voice | TV screen, with VENTANA as the biggest button.
 - **LATERAL (D)**: one narrow column (272 px) to park at a side of the screen so YouTube Music stays visible.
 Every row is split in equal parts, so no button moves when a label changes.
+**OPACIDAD** sets how see-through the panel and the list are (40–100 %). The up-next list is its own floating box: drag it by its title bar.
 
 ### Voice reducer (YouTube Music / YouTube)
 

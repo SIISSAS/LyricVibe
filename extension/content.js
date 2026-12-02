@@ -522,7 +522,24 @@
   layoutBtn.className = 'lvx-sync-btn lvx-layout-btn';
   const foot = document.createElement('div');
   foot.className = 'lvx-foot';
-  foot.append(hudLabel, hudText, upNextBtn, layoutBtn);
+  /* Panel see-through: 40 % (very transparent) … 100 % (solid) */
+  const alphaBox = document.createElement('label');
+  alphaBox.className = 'lvx-alpha';
+  alphaBox.title = 'Transparencia del panel y de la lista';
+  const alphaText = document.createElement('span');
+  alphaText.textContent = 'OPACIDAD';
+  const alphaSlider = document.createElement('input');
+  alphaSlider.type = 'range'; alphaSlider.min = '40'; alphaSlider.max = '100'; alphaSlider.step = '5'; alphaSlider.value = '95';
+  alphaSlider.className = 'lvx-alpha-slider';
+  const setPanelAlpha = (v, persist = true) => {
+    const n = Math.max(40, Math.min(100, Number(v) || 95));
+    alphaSlider.value = String(n);
+    root.style.setProperty('--lvx-pa', String(n / 100));
+    if (persist) { try { chrome.storage.local.set({ lvxPanelAlpha: n }); } catch (_) {} }
+  };
+  alphaSlider.addEventListener('input', () => setPanelAlpha(alphaSlider.value));
+  alphaBox.append(alphaText, alphaSlider);
+  foot.append(hudLabel, hudText, alphaBox, upNextBtn, layoutBtn);
   hud.append(topBar, syncCell, vocalControls, windowButton, tvCell, foot);
 
   let panelLayout = 'a';
@@ -618,30 +635,67 @@
 
   const dock = document.createElement('div');
   dock.className = 'lvx-dock';
-  dock.append(upNext, hud);
+  dock.append(hud);
+  upNext.classList.add('lvx-upnext-free');
   if (!REMOTE) root.classList.add('lvx-panel-only');
-  root.append(stage, preview, progress, dock, shortcutsPanel);
+  root.append(stage, preview, progress, dock, upNext, shortcutsPanel);
   document.documentElement.appendChild(root);
 
-  /* The up-next list floats above the panel (below it when the panel sits
-     near the top), so its rows never push the buttons around. */
-  function placeUpNext() {
-    const r = hud.getBoundingClientRect();
-    upNext.classList.toggle('lvx-upnext-below', r.top < 280);
+  /* The up-next list is its own floating box: drag it by its title bar and
+     park it beside the panel. Its place is remembered. */
+  let upNextPos = null;
+  function placeUpNext(x, y) {
+    if (x === undefined) {
+      if (upNextPos) { x = upNextPos.x; y = upNextPos.y; } else {
+        const d = dock.getBoundingClientRect();
+        x = d.right + 10; y = d.top;
+        if (x + 300 > window.innerWidth) { x = d.left; y = d.top - 200; }
+      }
+    }
+    const w = upNext.offsetWidth || 340, h = upNext.offsetHeight || 120;
+    x = clamp(x, 0, Math.max(0, window.innerWidth - w));
+    y = clamp(y, 0, Math.max(0, window.innerHeight - h));
+    upNext.style.left = `${x}px`;
+    upNext.style.top = `${y}px`;
+    return { x, y };
   }
-  window.addEventListener('resize', placeUpNext);
+  (() => {
+    let drag = null;
+    upNext.addEventListener('pointerdown', (e) => {
+      if (!e.target.closest('.lvx-upnext-head')) return;
+      const r = upNext.getBoundingClientRect();
+      drag = { dx: e.clientX - r.left, dy: e.clientY - r.top };
+      upNext.setPointerCapture(e.pointerId);
+      e.preventDefault();
+    });
+    upNext.addEventListener('pointermove', (e) => { if (drag) placeUpNext(e.clientX - drag.dx, e.clientY - drag.dy); });
+    upNext.addEventListener('pointerup', (e) => {
+      if (!drag) return;
+      upNextPos = placeUpNext(e.clientX - drag.dx, e.clientY - drag.dy);
+      drag = null;
+      try { chrome.storage.local.set({ lvxUpNextPos: upNextPos }); } catch (_) {}
+    });
+    try {
+      chrome.storage.local.get(['lvxUpNextPos', 'lvxPanelAlpha'], (r) => {
+        if (r && r.lvxUpNextPos && Number.isFinite(r.lvxUpNextPos.x)) upNextPos = r.lvxUpNextPos;
+        setPanelAlpha(r && r.lvxPanelAlpha ? r.lvxPanelAlpha : 95, false);
+        placeUpNext();
+      });
+    } catch (_) {}
+  })();
+  const placeUpNextDefault = () => placeUpNext();
+  window.addEventListener('resize', placeUpNextDefault);
 
   /* The panel is drawn at one fixed size and scaled down as a whole on a
      narrow window, so its rows never re-flow and buttons keep their place. */
-  const PANEL_W = 860;     // layout A: fixed design width
-  const PANEL_D_H = 600;   // layout D: about its full height
+  const PANEL_W = 780;     // layout A: fixed design width
+  const PANEL_D_H = 640;   // layout D: about its full height
   function fitPanel() {
     const z = panelLayout === 'd'
       ? Math.min(1, (window.innerHeight - 16) / PANEL_D_H)
       : Math.min(1, (window.innerWidth - 24) / PANEL_W);
     const zoom = String(Math.max(0.55, Math.round(z * 100) / 100));
     hud.style.zoom = zoom;
-    upNext.style.zoom = zoom;
     // keep the whole panel on screen after a resize or a layout change
     requestAnimationFrame(() => {
       const r = dock.getBoundingClientRect();
@@ -653,7 +707,7 @@
         dock.style.top = '8px';
         dock.style.bottom = 'auto';
       }
-      placeUpNext();
+      if (!upNextPos) placeUpNext();
     });
   }
   window.addEventListener('resize', fitPanel);
@@ -661,7 +715,7 @@
   try {
     chrome.storage.local.get('lvxPanelLayout', (res) => { if (res && res.lvxPanelLayout === 'd') setPanelLayout('d', false); });
   } catch (_) {}
-  setTimeout(placeUpNext, 500);
+  setTimeout(placeUpNextDefault, 500);
 
   /* Dragging the panel */
   (() => {
@@ -673,7 +727,7 @@
       dock.style.left = `${x}px`;
       dock.style.top = `${y}px`;
       dock.style.bottom = 'auto';
-      placeUpNext();
+      if (!upNextPos) placeUpNext();
       return { x, y };
     };
     dragHandle.addEventListener('pointerdown', (e) => {
@@ -1271,7 +1325,9 @@
     upNext.hidden = Boolean(state.upNextHidden);
     const head = document.createElement('div');
     head.className = 'lvx-upnext-head';
-    head.textContent = 'PRÓXIMOS · CONTROL KARAOKE';
+    head.textContent = '⠿ PRÓXIMOS · CONTROL KARAOKE';
+    head.title = 'Arrastrar para mover la lista';
+    requestAnimationFrame(() => placeUpNext());
     upNext.appendChild(head);
     state.upcoming.forEach((it) => {
       const row = document.createElement('div');
@@ -3317,7 +3373,7 @@
 
   function show() {
     if (!root.isConnected) {
-      root.append(stage, preview, progress, dock, shortcutsPanel);
+      root.append(stage, preview, progress, dock, upNext, shortcutsPanel);
       document.documentElement.appendChild(root);
     }
   }

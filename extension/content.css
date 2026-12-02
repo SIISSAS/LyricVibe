@@ -2543,3 +2543,39 @@
 #lvx-root .lvx-dock.lvx-dock-d .lvx-upnext { width: 272px; }
 #lvx-root .lvx-hud.lvx-lay-a .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-d .lvx-help-btn { border-radius: 5px !important; width: 30px; }
 #lvx-root .lvx-hud .lvx-foot .lvx-hud-text { height: auto; min-height: 1.4em; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ══ v0.16.1: solid panel (adjustable), floating list, compact wide layout ══ */
+#lvx-root { --lvx-pa: 0.95; }
+#lvx-root .lvx-dock .lvx-hud, #lvx-root .lvx-upnext {
+  background: rgba(14, 14, 20, var(--lvx-pa)) !important;
+  border-color: rgba(255,255,255,0.16) !important;
+}
+#lvx-root .lvx-hud .lvx-cell { background: rgba(255,255,255,0.035); }
+/* floating up-next list, not tied to the panel */
+#lvx-root .lvx-upnext.lvx-upnext-free {
+  position: absolute !important; right: auto !important; bottom: auto !important;
+  width: 340px; max-width: calc(100vw - 16px); z-index: 6; box-shadow: 0 8px 28px rgba(0,0,0,0.45);
+  max-height: 60vh; overflow: auto;
+}
+#lvx-root .lvx-upnext-free .lvx-upnext-head { cursor: grab; user-select: none; touch-action: none; padding: 2px 0 4px; }
+#lvx-root .lvx-upnext-free .lvx-upnext-head:active { cursor: grabbing; }
+/* opacity slider in the footer */
+#lvx-root .lvx-hud .lvx-alpha { display: flex; align-items: center; gap: 6px; font-size: 9px; letter-spacing: 0.1em; color: rgba(255,255,255,0.5); min-width: 0; }
+#lvx-root .lvx-hud .lvx-alpha-slider { width: 100%; min-width: 0; margin: 0; accent-color: #9aa0b4; cursor: pointer; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { grid-template-columns: 1fr 150px 96px 96px; }
+#lvx-root .lvx-hud.lvx-lay-d .lvx-foot .lvx-alpha { grid-column: 1 / -1; order: 4; }
+/* compact wide layout A: 780 px, 26 px buttons, three cells of equal height */
+#lvx-root .lvx-dock .lvx-hud.lvx-lay-a {
+  width: 780px !important; gap: 6px; padding: 8px;
+  grid-template-columns: 220px 1fr 220px;
+}
+#lvx-root .lvx-hud.lvx-lay-a button { height: 26px; font-size: 10.5px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-mode-btn { height: 26px; padding: 0 10px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-quality-btn { width: 140px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-cell { padding: 6px; gap: 5px; align-content: space-between; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-sync-cell .lvx-offset-badge { height: 26px; font-size: 11px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-vocal-controls .lvx-vocal-slider { height: 18px; }
+#lvx-root .lvx-hud.lvx-lay-a > button.lvx-win-main { height: 34px; font-size: 13px !important; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-tv-cell > .lvx-cell-label { display: none; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-help-btn, #lvx-root .lvx-hud.lvx-lay-a .lvx-top .lvx-stop { width: 26px; }
+#lvx-root .lvx-hud.lvx-lay-a .lvx-foot { padding-top: 6px; }
