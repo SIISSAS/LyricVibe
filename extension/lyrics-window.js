@@ -204,8 +204,19 @@ window.__LVX_REMOTE = true;
     el.countdown.classList.remove('lw-show');
   }
 
+  /* Frames stop when this window is covered or minimized (one screen, YouTube
+     Music on top): a timer keeps the karaoke view moving anyway. */
+  let lastRenderAt = 0;
   function render() {
     requestAnimationFrame(render);
+    safeRender();
+  }
+  function safeRender() {
+    lastRenderAt = performance.now();
+    try { renderFrame(); } catch (e) { window.__lvxLoopError = 'karaoke view: ' + String(e && e.message || e); }
+  }
+  setInterval(() => { if (performance.now() - lastRenderAt > 300) safeRender(); }, 150);
+  function renderFrame() {
     const ms = nowLyricMs();
     if (state.clock && state.durationMs > 0) {
       el.progress.style.width = `${Math.min(100, Math.max(0, (state.clock.mediaMs / state.durationMs) * 100)).toFixed(2)}%`;
@@ -297,7 +308,7 @@ window.__LVX_REMOTE = true;
     if (performance.now() - state.blankSince > 1500) {
       state.blankSince = 0;
       window.__lvxHeals = (window.__lvxHeals || 0) + 1;
-      wlog(`blank stage healed: ms=${Math.round(ms)} line#${i} "${(line.text || '').slice(0, 30)}" root=${rootEl ? getComputedStyle(rootEl).display + '/' + getComputedStyle(rootEl).visibility : 'none'} html="${document.documentElement.className}" body="${document.body.className}" stageText=${stage ? stage.textContent.length : -1} stageVis=${stage ? getComputedStyle(stage).visibility + '/' + getComputedStyle(stage).opacity : '-'}`);
+      wlog(`blank stage healed: loopErr=${window.__lvxLoopError || "-"} rafHidden=${document.hidden} ms=${Math.round(ms)} line#${i} "${(line.text || '').slice(0, 30)}" root=${rootEl ? getComputedStyle(rootEl).display + '/' + getComputedStyle(rootEl).visibility : 'none'} html="${document.documentElement.className}" body="${document.body.className}" stageText=${stage ? stage.textContent.length : -1} stageVis=${stage ? getComputedStyle(stage).visibility + '/' + getComputedStyle(stage).opacity : '-'}`);
       setScreen(state.screen); // re-apply the screen classes too
       const ov = overlay();
       if (ov && state.lastPayload) {

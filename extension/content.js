@@ -2452,7 +2452,7 @@
   function startLoop() {
     cancelLoop();
 
-    function tick() {
+    function step() {
       if (!state.active) return;
 
       const mediaMs = getMediaTimeMs();
@@ -2472,7 +2472,6 @@
           state.currentIndex = nextIndex;
         }
         flowRender(nextIndex, lyricClockMs);
-        state.rafId = requestAnimationFrame(tick);
         return;
       }
 
@@ -2507,15 +2506,34 @@
         }
       }
 
-      state.rafId = requestAnimationFrame(tick);
     }
 
+    /* The frame loop (requestAnimationFrame) pauses when the window is covered
+       or minimized; a timer keeps the lyrics moving anyway, and an error in
+       one frame never stops the loop. */
+    const runStep = () => {
+      state.lastTickAt = performance.now();
+      try { step(); } catch (e) {
+        const msg = String(e && e.message || e);
+        if (msg !== state.lastLoopError) { state.lastLoopError = msg; dlog('loop-error', msg); if (REMOTE) { try { window.__lvxLoopError = msg; } catch (_) {} } }
+      }
+    };
+    function tick() {
+      if (!state.active) return;
+      runStep();
+      state.rafId = requestAnimationFrame(tick);
+    }
     state.rafId = requestAnimationFrame(tick);
+    state.loopTimer = setInterval(() => {
+      if (!state.active) { clearInterval(state.loopTimer); state.loopTimer = 0; return; }
+      if (performance.now() - (state.lastTickAt || 0) > 300) runStep();
+    }, 150);
   }
 
   function cancelLoop() {
     if (state.rafId) cancelAnimationFrame(state.rafId);
     state.rafId = 0;
+    if (state.loopTimer) { clearInterval(state.loopTimer); state.loopTimer = 0; }
   }
 
   /* ══════════════════════════════════════
