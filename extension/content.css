@@ -2599,3 +2599,7 @@
 #lvx-root .lvx-hud .lvx-mode-switch .lvx-mode-btn { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* no black letterbox bars above/below the lyrics (CINEMA layout) */
 #lvx-root .lvx-layout-cinema::before, #lvx-root .lvx-layout-cinema::after { display: none !important; content: none !important; }
+
+/* fitMoment measures words without their entry animation */
+#lvx-root .lvx-measuring, #lvx-root .lvx-measuring * { animation: none !important; transition: none !important; }
+#lvx-root .lvx-measuring .lvx-word { transform: none !important; }

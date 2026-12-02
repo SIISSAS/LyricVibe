@@ -2859,6 +2859,8 @@
 
     stage.appendChild(moment);
     fitMoment(moment);
+    // check again once the entry animation and the theme's font have settled
+    [400, 1100].forEach((ms) => setTimeout(() => { if (moment.isConnected && !moment.classList.contains('lvx-out')) fitMoment(moment, true); }, ms));
     state.currentMoment = moment;
 
     /* PULSE: apply "drop" class to the moment if this line follows a big gap */
@@ -2873,6 +2875,7 @@
     const layer = document.createElement('div');
     layer.className = `lvx-text lvx-${kind}`;
     layer.style.fontSize = `${estimateFontSize(text, kind)}px`;
+    layer.dataset.baseSize = String(estimateFontSize(text, kind));
 
     const spans = [];
     splitRows(text, kind).forEach((row) => {
@@ -3005,8 +3008,54 @@
     return Math.round(size * state.fontScale);
   }
 
-  function fitMoment(moment) {
-    [...moment.querySelectorAll('.lvx-text')].forEach((layer) => fitLayer(layer));
+  // the window can change size (moved to the TV, full screen): fit again
+  let refitTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(refitTimer);
+    refitTimer = setTimeout(() => {
+      const m = state.currentMoment;
+      if (!m || !m.isConnected) return;
+      m.querySelectorAll('.lvx-text').forEach((layer) => {
+        const base = Number(layer.dataset.baseSize) || 0;
+        if (base) layer.style.fontSize = `${base}px`;
+      });
+      fitMoment(m);
+    }, 120);
+  });
+  function fitMoment(moment, live = false) {
+    const layers = [...moment.querySelectorAll('.lvx-text')];
+    if (!live) layers.forEach((layer) => fitLayer(layer));
+    /* Whole-screen check: every word must sit inside the window, whatever
+       the theme does with letter spacing, glow or position. Measured with
+       the entry animations switched off, so a word that starts scaled up
+       does not count as too big. */
+    if (!live) moment.classList.add('lvx-measuring');
+    try {
+      const W = window.innerWidth, H = window.innerHeight;
+      const mx = Math.max(12, W * 0.03), my = Math.max(10, H * 0.04);
+      for (let i = 0; i < 24; i++) {
+        let l = Infinity, t = Infinity, r = -Infinity, b = -Infinity;
+        moment.querySelectorAll('.lvx-word').forEach((w) => {
+          const q = w.getBoundingClientRect();
+          if (!q.width) return;
+          l = Math.min(l, q.left); t = Math.min(t, q.top); r = Math.max(r, q.right); b = Math.max(b, q.bottom);
+        });
+        if (!Number.isFinite(l)) break;
+        const fitsW = l >= mx - 1 && r <= W - mx + 1;
+        const fitsH = t >= my - 1 && b <= H - my + 1;
+        if (fitsW && fitsH) break;
+        const k = Math.min(0.94, (W - 2 * mx) / Math.max(1, r - l), (H - 2 * my) / Math.max(1, b - t));
+        let shrunk = false;
+        layers.forEach((layer) => {
+          const size = parseFloat(layer.style.fontSize) || 82;
+          const next = Math.max(14, Math.floor(size * Math.max(0.5, k)));
+          if (next < size) { layer.style.fontSize = `${next}px`; shrunk = true; }
+        });
+        if (!shrunk) break;
+      }
+    } finally {
+      moment.classList.remove('lvx-measuring');
+    }
   }
 
   function fitLayer(layer) {
