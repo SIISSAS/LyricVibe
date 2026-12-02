@@ -59,7 +59,7 @@ window.__LVX_REMOTE = true;
   function connect() {
     clearTimeout(state.reconnectTimer);
     if (!Number.isInteger(tabId)) {
-      showStatus('No music tab linked. Open this window from LyricVibe (W).');
+      showStatus('No music tab linked. Open this window from 3K (W).');
       return;
     }
     let port;
@@ -75,7 +75,7 @@ window.__LVX_REMOTE = true;
       void chrome.runtime.lastError; // tab reloaded or overlay re-injected
       state.port = null;
       state.clock = null;
-      showStatus('Waiting for the music tab… (start LyricVibe there)');
+      showStatus('Waiting for the music tab… (start 3K there)');
       scheduleReconnect();
     });
   }
@@ -100,7 +100,7 @@ window.__LVX_REMOTE = true;
       if (ov && state.lastPayload && state.lines.length) {
         try { ov.startTrack(state.lastPayload); } catch (_) {}
       }
-      document.title = message.title ? `${message.title} — LyricVibe` : 'LyricVibe — Lyrics';
+      document.title = message.title ? `${message.title} — 3K` : '3K - KoroKaraoKe';
       showStatus(state.lines.length ? '' : 'No lyrics for this song');
       if (message.artworkUrl) setArtwork(message.artworkUrl);
       setQuality(message.quality || null);

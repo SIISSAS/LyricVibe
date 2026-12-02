@@ -37,7 +37,7 @@
     if (diag.length > 400) diag.shift();
   }
   function copyDiag() {
-    const text = ['LyricVibe ' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '') + ' · ' + navigator.userAgent, ...diag].join('\n');
+    const text = ['3K-KoroKaraoKe ' + (chrome.runtime.getManifest ? chrome.runtime.getManifest().version : '') + ' · ' + navigator.userAgent, ...diag].join('\n');
     const done = () => setHud('Diagnóstico copiado: pegalo en el chat');
     try { navigator.clipboard.writeText(text).then(done, fallback); } catch (_) { fallback(); }
     function fallback() {
@@ -165,7 +165,7 @@
   const stopButton = document.createElement('button');
   stopButton.className = 'lvx-stop';
   stopButton.textContent = '✕';
-  stopButton.title = 'Detener LyricVibe (Esc)';
+  stopButton.title = 'Detener 3K (Esc)';
   stopButton.addEventListener('click', () => {
     try { chrome.runtime?.sendMessage({ type: 'LV_CONTENT_STOP' }).catch(() => {}); } catch (_) {}
     teardown();
@@ -224,6 +224,7 @@
   offsetBadge.title = 'Corrimiento de la letra en este tema: − = antes, + = después';
   let lastBadgeMs = null;
   function paintOffsetBadge() {
+    if (state.followMode) { if (offsetBadge.textContent !== 'SIGUE VOZ') { offsetBadge.textContent = 'SIGUE VOZ'; offsetBadge.dataset.dir = ''; lastBadgeMs = null; } return; }
     const ms = Math.round(state.syncOffsetMs || 0);
     if (ms === lastBadgeMs) return;
     lastBadgeMs = ms;
@@ -455,6 +456,81 @@
     } catch (_) {}
   }
 
+  /* ── Voice follower (untimed lyrics only) ──
+     YouTube Music's untimed lyrics have no timing. Instead of a fixed pace,
+     listen to the voice band of the original song: the first line waits for
+     the voice, each new sung phrase moves to the next line, and during
+     instrumental parts the lyrics hold. It drives the lyric clock (through
+     the sync offset), so the TV window follows by itself. Approximate. */
+  const VF = { listening: false, ready: false, x: 0, hist: [], active: false, onSince: 0, offSince: 0, lastEnd: 0, onsets: 0 };
+  function followSetLyric(mediaMs, lyricMs) { state.syncOffsetMs = mediaMs - lyricMs; }
+  function followOnVoiceStart(gapMs) {
+    VF.onsets += 1;
+    const L = state.lines;
+    const mediaMs = getMediaTimeMs();
+    const lyric = mediaMs - state.syncOffsetMs;
+    if (!state.followStarted) { state.followStarted = true; followSetLyric(mediaMs, L[0].time + 1); dlog('follower', 'voice starts, line 0'); return; }
+    dlog('follower', 'onset', 'gap', Math.round(gapMs), 'media', Math.round(mediaMs), 'frozen', Boolean(state.followFrozen));
+    if (gapMs < 300) return;                       // a breath inside the phrase
+    const i = findActiveIndex(lyric);
+    const cur = L[Math.max(0, i)], next = L[i + 1];
+    if (!cur || !next) return;
+    const est = Math.max(1200, next.time - cur.time);
+    if (state.followFrozen || lyric - cur.time > est * 0.4) {
+      followSetLyric(mediaMs, next.time + 1);
+      state.currentIndex = -999;
+    }
+  }
+  function followTick() {
+    if (REMOTE || !state.followMode || !state.active || !state.lines.length || state.screenMode === 'music' || !Vocals) {
+      state.followFrozen = false;
+      return;
+    }
+    const media = getMedia();
+    if (!media || media.paused) return;
+    if (!VF.listening) {
+      VF.listening = true;
+      Vocals.listen(media).then((ok) => { dlog('follower', ok ? 'listening' : 'cannot listen (click the page once)'); if (!ok) setTimeout(() => { VF.listening = false; }, 3000); });
+      return;
+    }
+    const lv = Vocals.voiceLevels();
+    if (!lv) return;
+    const now = performance.now();
+    const c = Math.max(-10, Math.min(30, lv.midBand - lv.sideBand));
+    const raw = c * 0.5 + (lv.midBand - lv.midFull);
+    // smooth (~200 ms) so drum hits and bass pulses do not count as voice
+    VF.x = VF.ready ? VF.x + (raw - VF.x) * 0.4 : raw;
+    VF.ready = true;
+    VF.hist.push(VF.x);
+    if (VF.hist.length > 400) VF.hist.shift();            // last 20 s
+    if (VF.hist.length < 40) return;                      // learn for 2 s first
+    const sorted = VF.hist.slice().sort((p, q) => p - q);
+    const base = sorted[Math.floor(sorted.length * 0.1)];   // the quiet (no voice) level
+    const top = sorted[Math.floor(sorted.length * 0.95)];
+    const spread = Math.max(8, top - base);
+    const loud = lv.midBand > -55;
+    if (window.__lvxFollowDebug && (VF.dbg = (VF.dbg || 0) + 1) % 10 === 0) dlog('fdbg', Math.round(getMediaTimeMs()), 'x', VF.x.toFixed(1), 'base', base.toFixed(1), 'top', top.toFixed(1), 'mb', lv.midBand.toFixed(1), 'sb', lv.sideBand.toFixed(1), 'mf', lv.midFull.toFixed(1), 'act', VF.active);
+    const hi = loud && VF.x > base + spread * 0.5;
+    const lo = !loud || VF.x < base + spread * 0.35;
+    if (!VF.active) {
+      if (hi) { if (!VF.onSince) VF.onSince = now; if (now - VF.onSince > 150) { VF.active = true; VF.offSince = 0; followOnVoiceStart(VF.lastEnd ? now - VF.lastEnd : 1e9); } }
+      else VF.onSince = 0;
+    } else if (lo) { if (!VF.offSince) VF.offSince = now; if (now - VF.offSince > 250) { VF.active = false; VF.onSince = 0; VF.lastEnd = now - 250; } }
+    else VF.offSince = 0;
+
+    // hold the lyrics: before the voice starts, and during long silences
+    const L = state.lines;
+    const mediaMs = getMediaTimeMs();
+    const lyric = mediaMs - state.syncOffsetMs;
+    if (!state.followStarted) { followSetLyric(mediaMs, L[0].time + 1); state.followFrozen = true; return; }
+    const i = findActiveIndex(lyric);
+    const next = L[i + 1];
+    const silentFor = VF.active ? 0 : (VF.lastEnd ? now - VF.lastEnd : 0);
+    if (next && silentFor > 1200 && lyric > next.time - 60) { followSetLyric(mediaMs, next.time - 60); state.followFrozen = true; }
+    else state.followFrozen = false;
+  }
+  if (!REMOTE) setInterval(followTick, 50);
+
   function setScreenMode(mode) {
     state.screenMode = mode === 'music' ? 'music' : 'karaoke';
     dlog('screen', state.screenMode);
@@ -653,7 +729,7 @@
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">Esc</span>',
-    '    <span class="lvx-shortcut-desc">Cerrar LyricVibe</span>',
+    '    <span class="lvx-shortcut-desc">Cerrar 3K</span>',
     '  </div>',
     '  <div class="lvx-shortcut-row">',
     '    <span class="lvx-key-badge">?</span><span class="lvx-shortcut-sep">/</span><span class="lvx-key-badge">H</span>',
@@ -815,7 +891,7 @@
     }
   };
 
-  setHud('Listo. Poné un tema y tocá LyricVibe.', false, true);
+  setHud('Listo. Poné un tema y tocá 3K.', false, true);
 
   /* Load saved preferences (theme, font scale, lite mode) */
   try {
@@ -856,7 +932,7 @@
       const listening = state.active || state.errorShown;
       const media = getMedia();
       if (!listening || !media || media.paused || state.screenMode === 'music') return;
-      if ((media.currentTime || 0) < 6) return;
+      if ((media.currentTime || 0) < 3) return;
       const key = pageTrackKey();
       if (!key) return;
       // lyrics are loaded for this song: make sure the tab loop is running
@@ -865,7 +941,7 @@
         return;
       }
       if (key !== retryKey) { retryKey = key; retries = 0; }
-      if (retries >= 2 || performance.now() - lastRetryAt < 8000) return;
+      if (retries >= 3 || performance.now() - lastRetryAt < 5000) return;
       retries += 1;
       lastRetryAt = performance.now();
       dlog('watchdog', 'no lyrics for', key, 'shown:', state.startedForPageKey || '-', 'active', state.active, 'retry', retries);
@@ -1284,7 +1360,7 @@
         type: 'clock',
         lyricMs: mediaMs - state.syncOffsetMs,
         mediaMs,
-        paused: isPlaybackPaused(),
+        paused: isPlaybackPaused() || Boolean(state.followFrozen),
         rate: state.playbackRate || 1,
         n: state.lines.length,
         key: state.trackKey || state.trackTitle || '',
@@ -2026,10 +2102,13 @@
       }
     };
 
+    /* Throttle, not debounce: YouTube Music changes the page many times a
+       second (progress bar, clock), and a debounce that restarts on every
+       change could wait forever and miss a song change. */
     let throttleTimer = 0;
     const triggerCheck = () => {
-      clearTimeout(throttleTimer);
-      throttleTimer = setTimeout(onPotentialChange, 50);
+      if (throttleTimer) return;
+      throttleTimer = setTimeout(() => { throttleTimer = 0; onPotentialChange(); }, 50);
     };
 
     const observer = new MutationObserver(triggerCheck);
@@ -2070,7 +2149,7 @@
       }
     }, isYTMusic ? 400 : 1000);
 
-    setInterval(triggerCheck, 3000);
+    setInterval(onPotentialChange, 1000);
   }
 
   /* ══════════════════════════════════════
@@ -2115,6 +2194,11 @@
     state.trackTitle = title;
     state.lyricSource = lyrics.provider === 'youtube-music' ? (synced.length ? 'sincronizada · YouTube Music' : 'YouTube Music, sin tiempos') : (synced.length ? 'sincronizada' : 'sin tiempos');
     state.syncOffsetMs = computeAdaptiveSyncOffset(prepared);
+    state.followMode = !REMOTE && !synced.length && prepared.length > 1 && Boolean(Vocals) && location.hostname.includes('youtube.com');
+    state.followStarted = false;
+    state.followFrozen = false;
+    VF.ready = false; VF.hist = []; VF.active = false; VF.onSince = 0; VF.offSince = 0; VF.lastEnd = 0; VF.onsets = 0;
+    if (state.followMode) { state.lyricSource += ' · sigue la voz'; dlog('follower', 'on for', prepared.length, 'lines'); }
     state.trackKey = trackStorageKey(track);
     state.trackDurationMs = Number(track.durationMs || 0) ||
       (payload.hints && payload.hints.duration ? payload.hints.duration * 1000 : 0);
@@ -2211,7 +2295,7 @@
         const preferenceVersion = state.syncPreferenceVersion;
         chrome.storage.local.get(`lvxOffset:${state.trackKey}`, (result) => {
           const saved = result && result[`lvxOffset:${state.trackKey}`];
-          if (Number.isFinite(saved) && state.active && state.trackKey && state.syncPreferenceVersion === preferenceVersion) {
+          if (Number.isFinite(saved) && state.active && state.trackKey && !state.followMode && state.syncPreferenceVersion === preferenceVersion) {
             state.syncOffsetMs = saved;
             state.baseOffsetMs = saved;
             state.autoCalibrated = true; // trust the user's saved offset
@@ -3032,7 +3116,7 @@
     state.currentIndex = -999;
 
     // Remember this song's offset so it's perfect next time
-    if (state.trackKey) {
+    if (state.trackKey && !state.followMode) {
       try {
         chrome.storage.local.set({ [`lvxOffset:${state.trackKey}`]: state.syncOffsetMs });
       } catch (_) {}
@@ -3519,7 +3603,7 @@
      TEARDOWN / SHOW
      ══════════════════════════════════════ */
   function teardown() {
-    windowBridgeStatus('LyricVibe stopped in the music tab');
+    windowBridgeStatus('3K stopped in the music tab');
     flowTeardown();
     clearRevealTimers();
     cancelLoop();

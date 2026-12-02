@@ -207,7 +207,42 @@
     };
   }
 
-  const graph = { ctx: null, source: null, media: null, proc: null, direct: null, mode: 'direct', amount: 0, active: false };
+  const graph = { ctx: null, source: null, media: null, proc: null, direct: null, mode: 'direct', amount: 0, active: false, an: null };
+
+  /* ── Listening tap for the voice follower: reads the ORIGINAL signal (before
+     any voice reduction) without changing what is heard. Three levels:
+     centre in the voice band, sides in the voice band, centre full band. ── */
+  function createAnalysis(ctx) {
+    const g = (v) => { const n = ctx.createGain(); n.gain.value = v; return n; };
+    const input = g(1);
+    input.channelCount = 2; input.channelCountMode = 'explicit'; input.channelInterpretation = 'speakers';
+    const split = ctx.createChannelSplitter(2);
+    input.connect(split);
+    const mid = g(1), side = g(1), mL = g(0.5), mR = g(0.5), sL = g(0.5), sR = g(-0.5);
+    split.connect(mL, 0); split.connect(sL, 0); split.connect(mR, 1); split.connect(sR, 1);
+    mL.connect(mid); mR.connect(mid); sL.connect(side); sR.connect(side);
+    const band = (src) => {
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 280; hp.Q.value = 0.7;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 3400; lp.Q.value = 0.7;
+      src.connect(hp); hp.connect(lp);
+      return lp;
+    };
+    const mk = (src) => { const a = ctx.createAnalyser(); a.fftSize = 2048; a.smoothingTimeConstant = 0; src.connect(a); return a; };
+    const aMidBand = mk(band(mid)), aSideBand = mk(band(side)), aMidFull = mk(mid);
+    const buf = new Float32Array(2048);
+    const rmsDb = (a) => {
+      a.getFloatTimeDomainData(buf);
+      let sum = 0;
+      for (let i = 0; i < buf.length; i++) sum += buf[i] * buf[i];
+      return 10 * Math.log10(sum / buf.length + 1e-12);
+    };
+    return { input, levels: () => ({ midBand: rmsDb(aMidBand), sideBand: rmsDb(aSideBand), midFull: rmsDb(aMidFull) }) };
+  }
+  function connectAnalysis() {
+    if (!graph.source || !graph.ctx) return;
+    if (!graph.an) graph.an = createAnalysis(graph.ctx);
+    try { graph.source.connect(graph.an.input); } catch (_) {}
+  }
   const amountToDb = (a) => (a > 0 ? -20 * Math.log10(Math.max(1e-3, 1 - a)) : 0);
 
   async function ensureContext() {
@@ -237,6 +272,7 @@
       graph.source.connect(graph.ctx.destination);
       graph.active = false;
     }
+    if (graph.an) { try { graph.source.connect(graph.an.input); } catch (_) {} }
   }
 
   /** Must be called from a user gesture the first time (autoplay policy). */
@@ -275,6 +311,14 @@
     setAmount,
     setMode,
     attach,
+    /** Start the listening tap (attaches to the media if needed). */
+    async listen(media) {
+      if (!(await attach(media || graph.media))) return false;
+      connectAnalysis();
+      return true;
+    },
+    /** Voice-band levels in dB of the original signal, or null if not listening. */
+    voiceLevels() { return graph.an && graph.ctx && graph.ctx.state === 'running' ? graph.an.levels() : null; },
     get mode() { return graph.mode; },
     get amount() { return graph.amount; },
     get media() { return graph.media; },

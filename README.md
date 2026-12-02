@@ -1,4 +1,8 @@
-# LyricVibe 🎵
+# 3K - KoroKaraoKe 🎤
+
+> Karaoke fork of LyricVibe for Korotey Bar & Ateneo. Name and icon changed in 0.16.9; the original project credits stay below.
+
+## LyricVibe 🎵
 
 I was listening to music one day, reading along to lyrics on my phone, and it just felt... flat. Then I watched a Samay Raina YouTube special that had this really clean animated caption style at the end credits and thought — why don't lyrics ever feel like that? So I built this.
 
@@ -165,3 +169,9 @@ On YouTube Music, when a track starts in its **Video** version (often with an in
 
 ### Right song check (YouTube Music)
 Lyrics found by title can belong to another song with the same name. On YouTube Music the plugin reads the lyrics YouTube Music has for the exact video: if they are timed they are used directly; if they are untimed, the found lyrics are compared word by word and, when they do not match, YouTube Music's text is shown instead (estimated pace).
+
+### Voice follower (untimed lyrics)
+When the only lyrics are untimed (no times per line), the plugin listens to the song's center channel in the voice band and moves to the next line each time the voice comes back after a short pause. Before the voice starts it holds the first line, and during long instrumental parts it holds just before the next line. The panel badge shows SIGUE VOZ. It is approximate: a line sung without a pause before it can show up late, and a pause inside a line can jump early. Timed lyrics are always preferred.
+
+### Song change detection
+Song changes are checked every second and on page changes, so the new lyrics arrive within about a second of the new song starting, even when YouTube Music updates the page constantly.
