@@ -421,6 +421,7 @@ function displayContains(display, bounds) {
 /* Put a window fullscreen on the given display (move first, then fullscreen:
    Chrome fullscreens a window on the display it currently sits on). */
 async function sendWindowToDisplay(windowId, display) {
+  lastWindowMoveAt = Date.now();
   const area = display.workArea || display.bounds;
   try {
     await chrome.windows.update(windowId, { state: 'normal' });
@@ -497,17 +498,35 @@ async function openLyricsWindow(tabId) {
   }
 }
 
-/* HDMI plugged in while the lyrics window is open: move it there, fullscreen. */
+/* HDMI plugged in while the lyrics window is open: move it there, fullscreen.
+   Only when a screen is ADDED: Windows also reports a "display change" when
+   the taskbar or a fullscreen window changes the work area, and reacting to
+   those (normal → move → fullscreen again) could make the TV flicker or
+   renegotiate the HDMI signal. Every event is written to the Shift+D log. */
+let lastExternalCount = -1;
+let lastWindowMoveAt = 0;
+async function diagToLyricTabs(text) {
+  const map = await getWindowMap();
+  for (const tabId of Object.keys(map)) {
+    try { await chrome.tabs.sendMessage(Number(tabId), { type: 'LV_DIAG', text }); } catch (_) {}
+  }
+}
 try {
+  getExternalDisplays().then((d) => { lastExternalCount = d.length; }).catch(() => {});
   chrome.system.display.onDisplayChanged.addListener(async () => {
     const externals = await getExternalDisplays();
-    if (!externals.length) return;
+    const all = await chrome.system.display.getInfo().catch(() => []);
+    const added = lastExternalCount >= 0 && externals.length > lastExternalCount;
+    diagToLyricTabs(`display-changed screens=${all.length} external=${externals.length} (before ${lastExternalCount}) ` +
+      all.map((d) => `${d.isPrimary ? 'P' : 'E'}:${d.bounds.width}x${d.bounds.height}`).join(' '));
+    lastExternalCount = externals.length;
+    if (!added || !externals.length || Date.now() - lastWindowMoveAt < 5000) return;
     const map = await getWindowMap();
     for (const windowId of Object.values(map)) {
       try {
         const win = await chrome.windows.get(windowId);
         const onExternal = externals.some((d) => displayContains(d, win));
-        if (!onExternal || win.state !== 'fullscreen') await sendWindowToDisplay(windowId, externals[0]);
+        if (!onExternal) { lastWindowMoveAt = Date.now(); await sendWindowToDisplay(windowId, externals[0]); }
       } catch (_) {}
     }
   });

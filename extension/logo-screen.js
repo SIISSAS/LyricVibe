@@ -500,7 +500,7 @@
   const GRAVITY = () => H * 3.4 * (world.lowGravity > 0 ? 0.45 : 1);
 
   function resize() {
-    dpr = Math.min(2, window.devicePixelRatio || 1);
+    dpr = 1; // pixel art: full device resolution only costs graphics memory on the TV
     W = canvas.parentElement.clientWidth || window.innerWidth;
     H = canvas.parentElement.clientHeight || window.innerHeight;
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);

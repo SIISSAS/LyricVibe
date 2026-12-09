@@ -207,7 +207,67 @@
     };
   }
 
-  const graph = { ctx: null, source: null, media: null, proc: null, direct: null, mode: 'direct', amount: 0, active: false, an: null };
+  const graph = { ctx: null, source: null, media: null, proc: null, direct: null, mode: 'direct', amount: 0, active: false, an: null, master: null, normalize: true };
+
+  /* ── Level matcher: everything that reaches the speakers goes through
+     master.input → automatic gain → limiter. Two meters run all the time on
+     a copy of the signal: the original song and the song with the voice
+     turned down (KARAOKE's level, measured even while MUSIC plays). Each is
+     roughly K-weighted and averaged over ~3 s, silence ignored. So at the
+     MUSIC ↔ KARAOKE switch the right gain is already known and applied at
+     once: both come out at the same level, without a jump. The limiter
+     keeps boosted peaks from clipping. ── */
+  const NORM_TARGET_DB = -19;   // weighted RMS, about -16 LUFS
+  const NORM_MAX_UP = 12, NORM_MAX_DOWN = -10;
+  function createMaster(ctx) {
+    const input = ctx.createGain();
+    const makeup = ctx.createGain();
+    const limiter = ctx.createDynamicsCompressor();
+    limiter.threshold.value = -2; limiter.knee.value = 2; limiter.ratio.value = 20;
+    limiter.attack.value = 0.002; limiter.release.value = 0.12;
+    input.connect(makeup); makeup.connect(limiter); limiter.connect(ctx.destination);
+    const weighted = (src) => {
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 60; hp.Q.value = 0.5;
+      const shelf = ctx.createBiquadFilter(); shelf.type = 'highshelf'; shelf.frequency.value = 1500; shelf.gain.value = 4;
+      const a = ctx.createAnalyser(); a.fftSize = 4096; a.smoothingTimeConstant = 0;
+      src.connect(hp); hp.connect(shelf); shelf.connect(a);
+      return a;
+    };
+    const tap = ctx.createGain();                   // the original song (fed from the source)
+    const meterOrig = weighted(tap);
+    const shadow = createDirect(ctx);               // KARAOKE's sound, for measuring only
+    tap.connect(shadow.input);
+    const meterKar = weighted(shadow.output);
+    const out = ctx.createAnalyser(); out.fftSize = 4096; out.smoothingTimeConstant = 0;
+    limiter.connect(out);
+    const buf = new Float32Array(4096);
+    const rms = (a) => { a.getFloatTimeDomainData(buf); let x = 0; for (let i = 0; i < buf.length; i++) x += buf[i] * buf[i]; return 10 * Math.log10(x / buf.length + 1e-12); };
+    const m = { input, tap, shadow, makeup, limiter, pOrig: 0, pKar: 0, gainDb: 0, snapUntil: 0, timer: 0, inDb: -100, outDb: -100, karDb: 0 };
+    const avg = (p, db) => { const v = Math.pow(10, db / 10); return p ? p + (v - p) * 0.035 : v; };   // ~3 s
+    m.tick = () => {
+      if (ctx.state !== 'running') return;
+      const dbO = rms(meterOrig), dbK = rms(meterKar);
+      m.outDb = rms(out);
+      if (dbO > -50) { m.pOrig = avg(m.pOrig, dbO); m.pKar = avg(m.pKar, dbK); }   // silence / fades: keep
+      const karaoke = graph.amount > 0;
+      const p = karaoke ? m.pKar : m.pOrig;
+      m.inDb = 10 * Math.log10(p + 1e-12);
+      const snap = performance.now() < m.snapUntil;
+      if (m.debug === undefined) { try { m.debug = root.localStorage && root.localStorage.getItem('lvxDebugLevel') === '1'; } catch (_) { m.debug = false; } }
+      if (m.debug && root.document) root.document.documentElement.setAttribute('data-lvx-level', `${m.inDb.toFixed(1)} ${m.gainDb.toFixed(1)} ${m.outDb.toFixed(1)}`);
+      if (!graph.normalize) { if (m.gainDb !== 0) { m.gainDb = 0; makeup.gain.setTargetAtTime(1, ctx.currentTime, 0.3); } return; }
+      if (!p) return;
+      m.gainDb = Math.max(NORM_MAX_DOWN, Math.min(NORM_MAX_UP, NORM_TARGET_DB - m.inDb));
+      makeup.gain.setTargetAtTime(Math.pow(10, m.gainDb / 20), ctx.currentTime, snap ? 0.03 : 1.2);
+    };
+    m.setKaraokeDb = (db) => { if (db > 0 && Math.abs(db - m.karDb) > 0.1) { m.karDb = db; shadow.setDb(db); m.pKar = 0; } };
+    m.timer = setInterval(m.tick, 100);
+    return m;
+  }
+  function out() {
+    if (!graph.master) { graph.master = createMaster(graph.ctx); if (graph.karaokeDb > 0) graph.master.setKaraokeDb(graph.karaokeDb); }
+    return graph.master.input;
+  }
 
   /* ── Listening tap for the voice follower: reads the ORIGINAL signal (before
      any voice reduction) without changing what is heard. Three levels:
@@ -260,19 +320,23 @@
       if (!graph.direct) graph.direct = createDirect(graph.ctx);
       graph.direct.setDb(amountToDb(graph.amount));
       graph.source.connect(graph.direct.input);
-      graph.direct.output.connect(graph.ctx.destination);
+      graph.direct.output.connect(out());
       graph.active = true;
     } else if (graph.amount > 0) {
       if (!graph.proc) graph.proc = createProcessor(graph.ctx);
       graph.proc.amount = graph.amount;
       graph.source.connect(graph.proc);
-      graph.proc.connect(graph.ctx.destination);
+      graph.proc.connect(out());
       graph.active = true;
     } else {
-      graph.source.connect(graph.ctx.destination);
+      graph.source.connect(out());
       graph.active = false;
     }
     if (graph.an) { try { graph.source.connect(graph.an.input); } catch (_) {} }
+    if (graph.master) {
+      try { graph.source.connect(graph.master.tap); } catch (_) {}
+      if (graph.amount > 0) graph.master.setKaraokeDb(amountToDb(graph.amount));
+    }
   }
 
   /** Must be called from a user gesture the first time (autoplay policy). */
@@ -290,6 +354,7 @@
   }
 
   async function setAmount(amount, media) {
+    const before = graph.amount;
     graph.amount = Math.max(0, Math.min(1, Number(amount) || 0));
     if (graph.amount > 0 || graph.source) {
       const ok = await attach(media || graph.media);
@@ -297,6 +362,8 @@
     }
     if (graph.proc) graph.proc.amount = graph.amount;
     route();
+    // MUSIC ↔ KARAOKE: the other level is already measured, switch the gain with it
+    if (graph.master && (before > 0) !== (graph.amount > 0)) { graph.master.snapUntil = performance.now() + 300; graph.master.tick(); }
     return true;
   }
 
@@ -309,6 +376,18 @@
 
   root.LyricVibeVocals = {
     setAmount,
+    /** Same level for MUSIC and KARAOKE (on by default). Attaches if needed. */
+    async setNormalize(on, media) {
+      graph.normalize = Boolean(on);
+      if (graph.normalize && !graph.source && media) await attach(media);
+      if (graph.master) graph.master.tick();
+      return Boolean(graph.source);
+    },
+    get normalize() { return graph.normalize; },
+    /** The KARAOKE voice level in dB, also while MUSIC plays (the level matcher measures it ahead). */
+    setKaraokeLevel(db) { graph.karaokeDb = Number(db) || 0; if (graph.master && graph.karaokeDb > 0) graph.master.setKaraokeDb(graph.karaokeDb); },
+    /** Level matcher state, for the log: input loudness, gain, output level (dB). */
+    levelInfo() { const m = graph.master; return m ? { inDb: Math.round(m.inDb), gainDb: Math.round(m.gainDb * 10) / 10, outDb: Math.round(m.outDb) } : null; },
     setMode,
     attach,
     /** Start the listening tap (attaches to the media if needed). */

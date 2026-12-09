@@ -236,9 +236,23 @@
 
   const quickSyncButton = document.createElement('button');
   quickSyncButton.className = 'lvx-quick-sync-btn';
-  quickSyncButton.textContent = '⟳ SINCRO';
+  quickSyncButton.textContent = '⟳ AUTO';
   quickSyncButton.title = 'Sincronía automática: borra el ajuste manual y recalibra este tema';
   quickSyncButton.addEventListener('click', () => quickSyncLyrics());
+
+  /* Line by line, by ear: ▲ back to the previous line, ▼ on to the next one.
+     Made for untimed lyrics (YouTube Music text without times); works with
+     timed lyrics too. */
+  const lineUpBtn = document.createElement('button');
+  lineUpBtn.className = 'lvx-sync-btn lvx-line-btn';
+  lineUpBtn.textContent = '▲ LÍNEA';
+  lineUpBtn.title = 'Volver a la línea anterior (la letra se adelantó)';
+  lineUpBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); stepLine(-1); } });
+  const lineDownBtn = document.createElement('button');
+  lineDownBtn.className = 'lvx-sync-btn lvx-line-btn';
+  lineDownBtn.textContent = '▼ LÍNEA';
+  lineDownBtn.title = 'Pasar a la línea siguiente (la letra quedó atrás)';
+  lineDownBtn.addEventListener('pointerdown', (e) => { if (e.button === 0) { e.preventDefault(); stepLine(1); } });
 
   const helpButton = document.createElement('button');
   helpButton.className = 'lvx-help-btn';
@@ -432,13 +446,46 @@
     applyVocalAmount();
   });
   vocalSlider.addEventListener('input', () => applyVocalAmount());
-  vocalControls.append(vocalLabel, vocalSlider, ...vocalPresets, vocalModeBtn);
+  /* Same level in MUSIC and KARAOKE: automatic gain + limiter on the output. */
+  let normalizeOn = true;
+  try { if (localStorage.getItem('lvxNormalize') === 'off') normalizeOn = false; } catch (_) {}
+  const normBtn = document.createElement('button');
+  normBtn.className = 'lvx-vocal-preset lvx-vocal-norm';
+  const paintNorm = () => {
+    normBtn.textContent = normalizeOn ? 'NIVEL PAREJO ✓' : 'NIVEL PAREJO ✗';
+    normBtn.classList.toggle('lvx-mode-active', normalizeOn);
+    normBtn.title = normalizeOn
+      ? 'MÚSICA y KARAOKE salen al mismo volumen (ajuste automático + limitador). Clic para apagar.'
+      : 'Apagado: el volumen cambia entre MÚSICA y KARAOKE. Clic para encender.';
+  };
+  paintNorm();
+  const applyNormalize = async () => {
+    if (!Vocals || !Vocals.setNormalize) return;
+    await Vocals.setNormalize(normalizeOn, getMedia());
+  };
+  normBtn.addEventListener('click', () => {
+    normalizeOn = !normalizeOn;
+    try { localStorage.setItem('lvxNormalize', normalizeOn ? 'on' : 'off'); } catch (_) {}
+    paintNorm();
+    applyNormalize();
+    setHud(normalizeOn ? 'Nivel parejo: MÚSICA y KARAOKE al mismo volumen' : 'Nivel parejo apagado');
+  });
+  vocalControls.append(vocalLabel, normBtn, vocalSlider, ...vocalPresets, vocalModeBtn);
   const vocalSupported = Boolean(Vocals) && location.hostname.includes('youtube.com');
   if (!vocalSupported) vocalControls.style.display = 'none';
   /* The chosen voice level is remembered: restore it when the plugin opens.
      Audio can only start after a click on the page, so it is applied again
      on the first click or key press. */
   if (vocalSupported && !REMOTE) {
+    // the level matcher needs the audio routed through the page: on the first click
+    const normFirst = () => {
+      document.removeEventListener('pointerdown', normFirst, true);
+      document.removeEventListener('keydown', normFirst, true);
+      applyNormalize();
+    };
+    document.addEventListener('pointerdown', normFirst, true);
+    document.addEventListener('keydown', normFirst, true);
+    if (Vocals && Vocals.setNormalize) Vocals.setNormalize(normalizeOn, null);
     try {
       chrome.storage.local.get('lvxVocalDb', (res) => {
         const db = Number(res && res.lvxVocalDb);
@@ -463,7 +510,27 @@
      instrumental parts the lyrics hold. It drives the lyric clock (through
      the sync offset), so the TV window follows by itself. Approximate. */
   const VF = { listening: false, ready: false, x: 0, hist: [], active: false, onSince: 0, offSince: 0, lastEnd: 0, onsets: 0 };
-  function followSetLyric(mediaMs, lyricMs) { state.syncOffsetMs = mediaMs - lyricMs; }
+  // state.followBias: what ANTES / DESPUÉS added while following the voice
+  function followSetLyric(mediaMs, lyricMs) { state.syncOffsetMs = mediaMs - lyricMs + (state.followBias || 0); }
+
+  /* ▲ / ▼: put the lyrics on the previous / next line right now. */
+  function stepLine(dir) {
+    const L = state.lines;
+    if (!state.active || !L.length || REMOTE) { setHud('No hay letra cargada', true); return; }
+    const mediaMs = getMediaTimeMs();
+    const i = findActiveIndex(mediaMs - state.syncOffsetMs);
+    const target = Math.max(0, Math.min(L.length - 1, (i < 0 ? -1 : i) + dir));
+    const lyricMs = L[target].time + 1;
+    const keepBias = state.followBias || 0;
+    state.syncOffsetMs = mediaMs - lyricMs + keepBias;
+    if (state.followMode) { state.followStarted = true; state.followFrozen = false; VF.manualAt = performance.now(); }
+    state.autoCalibrated = true;
+    state.timingErrors = [];
+    state.currentIndex = -999;
+    state._flowLastIndex = -999;
+    dlog('line-step', dir > 0 ? 'next' : 'previous', 'to', target + 1, 'of', L.length);
+    setHud(`Línea ${target + 1} de ${L.length}${dir > 0 ? ' ▼' : ' ▲'}`);
+  }
   function followOnVoiceStart(gapMs) {
     VF.onsets += 1;
     const L = state.lines;
@@ -472,6 +539,7 @@
     if (!state.followStarted) { state.followStarted = true; followSetLyric(mediaMs, L[0].time + 1); dlog('follower', 'voice starts, line 0'); return; }
     dlog('follower', 'onset', 'gap', Math.round(gapMs), 'media', Math.round(mediaMs), 'frozen', Boolean(state.followFrozen));
     if (gapMs < 300) return;                       // a breath inside the phrase
+    if (VF.manualAt && performance.now() - VF.manualAt < 1500) return; // the operator just placed the line
     const i = findActiveIndex(lyric);
     const cur = L[Math.max(0, i)], next = L[i + 1];
     if (!cur || !next) return;
@@ -534,6 +602,7 @@
   function setScreenMode(mode) {
     state.screenMode = mode === 'music' ? 'music' : 'karaoke';
     dlog('screen', state.screenMode);
+    if (Vocals && Vocals.levelInfo) setTimeout(() => { const li = Vocals.levelInfo(); if (li) dlog('level', state.screenMode, 'in', li.inDb, 'gain', li.gainDb, 'out', li.outDb); }, 4000);
     const music = state.screenMode === 'music';
     root.classList.toggle('lvx-music', music);
     karaokeBtn.classList.toggle('lvx-mode-active', !music);
@@ -553,6 +622,7 @@
   }
 
   async function applyVocalAmount() {
+    if (Vocals && Vocals.setKaraokeLevel) Vocals.setKaraokeLevel(vocalDb());
     if (state.screenMode === 'music') return;
     const db = vocalDb();
     try { chrome.storage.local.set({ lvxVocalDb: db }); } catch (_) {}
@@ -621,10 +691,10 @@
   const topBar = document.createElement('div');
   topBar.className = 'lvx-top';
   topBar.append(dragHandle, minButton, panelTitle, modeSwitch, qualityButton, helpButton, stopButton);
-  quickSyncButton.textContent = '⟳ SINCRO AUTOMÁTICA';
+  quickSyncButton.textContent = '⟳ AUTO';
   const syncCell = document.createElement('div');
   syncCell.className = 'lvx-cell lvx-sync-cell';
-  syncCell.append(cellLabel('SINCRO DE LETRA'), syncEarlier, offsetBadge, syncLater, quickSyncButton);
+  syncCell.append(cellLabel('SINCRO DE LETRA'), syncEarlier, offsetBadge, syncLater, lineUpBtn, quickSyncButton, lineDownBtn);
   vocalControls.classList.add('lvx-cell');
   const tvCell = document.createElement('div');
   tvCell.className = 'lvx-cell lvx-tv-cell';
@@ -760,7 +830,7 @@
     const fxSync = () => {
       const visible = (REMOTE || !root.classList.contains('lvx-windowed')) && root.classList.contains('lvx-active') &&
         !root.classList.contains('lvx-music') && !root.classList.contains('lvx-lite') &&
-        !document.documentElement.classList.contains('lw-mode-karaoke');
+        !document.documentElement.classList.contains('lw-mode-karaoke') && !document.documentElement.classList.contains('lw-screen-logo');
       FX.setEnabled(visible);
     };
     setInterval(fxSync, 700);
@@ -930,10 +1000,11 @@
 
   /* Load saved preferences (theme, font scale, lite mode) */
   try {
-    chrome.storage.local.get(['lvxTheme', 'lvxFontScale', 'lvxLiteMode'], (result) => {
+    chrome.storage.local.get(['lvxTheme', 'lvxFontScale', 'lvxLiteMode', 'lvxAutoFlowPrev'], (result) => {
       if (result && result.lvxTheme && THEMES.includes(result.lvxTheme)) {
-        applyTheme(result.lvxTheme);
+        applyTheme(result.lvxTheme, true);
       }
+      if (!REMOTE && result && result.lvxAutoFlowPrev && THEMES.includes(result.lvxAutoFlowPrev)) state.autoFlowPrev = result.lvxAutoFlowPrev;
       if (result && Number.isFinite(result.lvxFontScale)) {
         if (!REMOTE) state.fontScale = clamp(result.lvxFontScale, 0.6, 1.6);
       }
@@ -1172,6 +1243,7 @@
   function onRuntimeMessage(message, sender, sendResponse) {
     if (!message || !message.type) return;
 
+    if (message.type === 'LV_DIAG') { dlog('SW', String(message.text || '').slice(0, 300)); return; }
     if (message.type === 'LV_GET_HINTS') {
       sendResponse(getPageHints());
       return true;
@@ -2233,6 +2305,22 @@
     state.followMode = !REMOTE && !synced.length && prepared.length > 1 && Boolean(Vocals) && location.hostname.includes('youtube.com');
     state.followStarted = false;
     state.followFrozen = false;
+    state.followBias = 0;
+    // untimed lyrics read best as a list: switch to FLOW for this song, then back
+    if (!REMOTE && prepared.length > 1) {
+      if (!synced.length && state.theme !== 'flow') {
+        state.autoFlowPrev = state.theme;
+        try { chrome.storage.local.set({ lvxAutoFlowPrev: state.theme }); } catch (_) {}
+        applyTheme('flow', true);
+        dlog('auto-flow', 'untimed lyrics: flow (was ' + state.autoFlowPrev + ')');
+      } else if (synced.length && state.autoFlowPrev) {
+        const back = state.autoFlowPrev;
+        state.autoFlowPrev = '';
+        try { chrome.storage.local.remove('lvxAutoFlowPrev'); } catch (_) {}
+        if (state.theme === 'flow' && THEMES.includes(back)) applyTheme(back, true);
+        dlog('auto-flow', 'timed lyrics: back to ' + back);
+      }
+    }
     VF.ready = false; VF.hist = []; VF.active = false; VF.onSince = 0; VF.offSince = 0; VF.lastEnd = 0; VF.onsets = 0;
     if (state.followMode) { state.lyricSource += ' · sigue la voz'; dlog('follower', 'on for', prepared.length, 'lines'); }
     state.trackKey = trackStorageKey(track);
@@ -3231,6 +3319,7 @@
 
   function nudgeSync(deltaMs) {
     state.syncOffsetMs += deltaMs;
+    if (state.followMode) state.followBias = (state.followBias || 0) + deltaMs; // the voice follower keeps it
     state.baseOffsetMs = state.syncOffsetMs; // anchor to manual nudge
     state.timingErrors = [];                 // clear calibration history
     state.autoCalibrated = true;             // stop auto-calibration fighting the user
@@ -3701,7 +3790,8 @@
   /* ══════════════════════════════════════
      THEME MANAGEMENT
      ══════════════════════════════════════ */
-  function applyTheme(name) {
+  function applyTheme(name, auto = false) {
+    if (!auto && !REMOTE && state.autoFlowPrev) { state.autoFlowPrev = ''; try { chrome.storage.local.remove('lvxAutoFlowPrev'); } catch (_) {} }
     const wasFlow = state.theme === 'flow';
     state.theme = name;
     if (wasFlow && name !== 'flow') flowTeardown();

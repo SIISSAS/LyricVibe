@@ -274,6 +274,18 @@ window.__LVX_REMOTE = true;
     try { state.port && state.port.postMessage({ type: 'log', text }); } catch (_) {}
   }
 
+  // what the TV window goes through, for the Shift+D log (HDMI drops)
+  let viewLogAt = 0;
+  const logView = (why) => {
+    const now = performance.now();
+    if (now - viewLogAt < 400 && why === 'resize') return;
+    viewLogAt = now;
+    wlog(`view ${why}: ${innerWidth}x${innerHeight} screen ${screen.width}x${screen.height} at ${screenLeft},${screenTop} full=${Boolean(document.fullscreenElement) || (innerHeight === screen.height)} hidden=${document.hidden}`);
+  };
+  window.addEventListener('resize', () => logView('resize'));
+  document.addEventListener('visibilitychange', () => logView('visibility'));
+  document.addEventListener('fullscreenchange', () => logView('fullscreen'));
+
   function requestResync(why) {
     const now = performance.now();
     if (!state.port || now - state.lastResync < 3000) return;
