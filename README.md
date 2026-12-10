@@ -179,7 +179,11 @@ Song changes are checked every second and on page changes, so the new lyrics arr
 ### Exits, gradients and ambience (0.16.12)
 Each line leaves word by word in 3D: zoom, blur and turns on one or two axes, different for every style (neon tube flicker and collapse, fire rising and burning out, falling code for MATRIX, a warp into depth for COSMIC, and so on). Styles have colour gradients in the letters and a light ambience behind them (fx.js): code rain, embers, tube haze, faint stars, gold dust, bokeh, aurora ribbons, retro grid, glass sweep, turning grooves. If the screen drops under about 40 frames per second for 3 seconds, the plugin switches to light effects by itself (no ambience animation, no glow filters; exits stay) and notes it in the Shift+D log.
 
-### 0.16.13: level matching, line buttons, lighter TV window
+### 0.16.14
+
+- Letras sin tiempos: ya no avanzan solas (se quitó el seguimiento de voz). La letra queda fija en la línea elegida y solo cambia con ▲ LÍNEA / ▼ LÍNEA. El indicador muestra MANUAL; ANTES/DESPUÉS y AUTO no aplican en ese modo.
+
+## 0.16.13: level matching, line buttons, lighter TV window
 - **NIVEL PAREJO** (voice cell, on by default): an automatic gain plus a limiter on the output. Two meters run all the time, one on the original song and one on the song with the voice turned down, so at the MUSIC ↔ KARAOKE switch the right gain is applied at once and both come out at the same level. In a test with the voice at −12 dB the gap went from about 10 dB to about 1 dB. The Shift+D log notes the level 4 s after each switch ("level").
 - **▲ LÍNEA / ▼ LÍNEA** (sync cell): put the lyrics on the previous / next line by ear. Made for untimed lyrics; also works with timed ones.
 - Untimed lyrics switch to **FLOW** by themselves for that song and go back to the chosen style on the next timed song.

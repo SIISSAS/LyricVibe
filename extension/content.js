@@ -224,6 +224,7 @@
   offsetBadge.title = 'Corrimiento de la letra en este tema: − = antes, + = después';
   let lastBadgeMs = null;
   function paintOffsetBadge() {
+    if (state.manualLines) { if (offsetBadge.textContent !== 'MANUAL') { offsetBadge.textContent = 'MANUAL'; offsetBadge.dataset.dir = ''; lastBadgeMs = null; } return; }
     if (state.followMode) { if (offsetBadge.textContent !== 'SIGUE VOZ') { offsetBadge.textContent = 'SIGUE VOZ'; offsetBadge.dataset.dir = ''; lastBadgeMs = null; } return; }
     const ms = Math.round(state.syncOffsetMs || 0);
     if (ms === lastBadgeMs) return;
@@ -517,6 +518,15 @@
   function stepLine(dir) {
     const L = state.lines;
     if (!state.active || !L.length || REMOTE) { setHud('No hay letra cargada', true); return; }
+    if (state.manualLines) {
+      state.manualIndex = Math.max(0, Math.min(L.length - 1, (state.manualIndex || 0) + dir));
+      manualHold();
+      state.currentIndex = -999;
+      state._flowLastIndex = -999;
+      dlog('line-step', 'manual', dir > 0 ? 'next' : 'previous', 'to', state.manualIndex + 1, 'of', L.length);
+      setHud(`Línea ${state.manualIndex + 1} de ${L.length}${dir > 0 ? ' ▼' : ' ▲'}`);
+      return;
+    }
     const mediaMs = getMediaTimeMs();
     const i = findActiveIndex(mediaMs - state.syncOffsetMs);
     const target = Math.max(0, Math.min(L.length - 1, (i < 0 ? -1 : i) + dir));
@@ -531,6 +541,15 @@
     dlog('line-step', dir > 0 ? 'next' : 'previous', 'to', target + 1, 'of', L.length);
     setHud(`Línea ${target + 1} de ${L.length}${dir > 0 ? ' ▼' : ' ▲'}`);
   }
+  /* Untimed lyrics are manual: the lyric clock is pinned to the line the
+     operator chose with ▲ / ▼ and never moves on by itself. */
+  function manualHold() {
+    const L = state.lines;
+    if (!state.manualLines || !state.active || !L.length) return;
+    const idx = Math.max(0, Math.min(L.length - 1, state.manualIndex || 0));
+    state.syncOffsetMs = getMediaTimeMs() - (L[idx].time + 1);
+  }
+  if (!REMOTE) setInterval(manualHold, 40);
   function followOnVoiceStart(gapMs) {
     VF.onsets += 1;
     const L = state.lines;
@@ -989,6 +1008,7 @@
       flowTeardown();
       state.active = false;
       state.lines = [];
+      state.manualLines = false;
       state.currentIndex = -1;
       state.currentMoment = null;
       stage.textContent = '';
@@ -1467,7 +1487,7 @@
         type: 'clock',
         lyricMs: mediaMs - state.syncOffsetMs,
         mediaMs,
-        paused: isPlaybackPaused() || Boolean(state.followFrozen),
+        paused: isPlaybackPaused() || Boolean(state.followFrozen) || Boolean(state.manualLines),
         rate: state.playbackRate || 1,
         n: state.lines.length,
         key: state.trackKey || state.trackTitle || '',
@@ -2302,7 +2322,10 @@
     state.trackTitle = title;
     state.lyricSource = lyrics.provider === 'youtube-music' ? (synced.length ? 'sincronizada · YouTube Music' : 'YouTube Music, sin tiempos') : (synced.length ? 'sincronizada' : 'sin tiempos');
     state.syncOffsetMs = computeAdaptiveSyncOffset(prepared);
-    state.followMode = !REMOTE && !synced.length && prepared.length > 1 && Boolean(Vocals) && location.hostname.includes('youtube.com');
+    // untimed lyrics: manual only (▲ / ▼), never advance by themselves
+    state.manualLines = !REMOTE && !synced.length && prepared.length > 1;
+    state.manualIndex = 0;
+    state.followMode = false;
     state.followStarted = false;
     state.followFrozen = false;
     state.followBias = 0;
@@ -2322,6 +2345,7 @@
       }
     }
     VF.ready = false; VF.hist = []; VF.active = false; VF.onSince = 0; VF.offSince = 0; VF.lastEnd = 0; VF.onsets = 0;
+    if (state.manualLines) { state.lyricSource += ' · manual ▲▼'; dlog('manual-lines', 'on for', prepared.length, 'lines'); }
     if (state.followMode) { state.lyricSource += ' · sigue la voz'; dlog('follower', 'on for', prepared.length, 'lines'); }
     state.trackKey = trackStorageKey(track);
     state.trackDurationMs = Number(track.durationMs || 0) ||
@@ -3318,6 +3342,7 @@
   }
 
   function nudgeSync(deltaMs) {
+    if (state.manualLines) { setHud('Letra sin tiempos: usá ▲ LÍNEA / ▼ LÍNEA'); return; }
     state.syncOffsetMs += deltaMs;
     if (state.followMode) state.followBias = (state.followBias || 0) + deltaMs; // the voice follower keeps it
     state.baseOffsetMs = state.syncOffsetMs; // anchor to manual nudge
@@ -3344,6 +3369,7 @@
    * live calibration path to fine-tune later lyric transitions.
    */
   function quickSyncLyrics() {
+    if (state.manualLines) { setHud('Letra sin tiempos: usá ▲ LÍNEA / ▼ LÍNEA'); return; }
     if (!state.active || !state.lines.length) {
       setHud('La sincronía automática necesita una letra cargada', true, false);
       return;
