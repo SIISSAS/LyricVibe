@@ -1,3 +1,4 @@
+importScripts('quality.js');
 const LRCLIB_BASE = 'https://lrclib.net/api';
 const sessions = new Map();
 
@@ -307,6 +308,18 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     stopSession(sender.tab.id, 'Stopped');
   }
 
+  // Floating lyrics window (second screen). Opens a separate popup window that
+  // only renders text; audio keeps playing from the music tab.
+  if (message.type === 'LV_OPEN_WINDOW' && sender.tab && sender.tab.id) {
+    openLyricsWindow(sender.tab.id);
+  }
+
+  // Playlist look-ahead: pre-load lyrics of the next tracks (so they start
+  // instantly) and tell the operator which ones are singable.
+  if (message.type === 'LV_PREFETCH' && sender.tab && sender.tab.id && Array.isArray(message.items)) {
+    prefetchUpcoming(sender.tab.id, message.items.slice(0, 8), String(message.host || ''));
+  }
+
   // Retry button pressed in content script — clear negative cache so the
   // user's explicit retry always performs a genuinely fresh lookup.
   if (message.type === 'LV_RETRY' && sender.tab && sender.tab.id) {
@@ -344,11 +357,275 @@ chrome.runtime.onMessage.addListener((message, sender) => {
 });
 
 chrome.tabs.onRemoved.addListener((tabId) => {
+  closeLyricsWindowsFor(tabId);
   sessions.delete(tabId);
   persistSessions();
   clearTimeout(autoRetryTimers.get(tabId));
   autoRetryTimers.delete(tabId);
 });
+
+/* ══════════════════════════════════════
+   FLOATING LYRICS WINDOW
+   One popup window per music tab. Its last position/size is remembered, so
+   once dragged to the second monitor it reopens there next time.
+   ══════════════════════════════════════ */
+const WINDOW_BOUNDS_KEY = 'lvxWindowBounds';
+const WINDOW_PAGE = 'lyrics-window.html';
+
+const WINDOW_MAP_KEY = 'lvxLyricsWindows'; // tabId -> windowId (session storage survives SW restarts)
+
+async function getWindowMap() {
+  try {
+    const stored = await chrome.storage.session.get(WINDOW_MAP_KEY);
+    return (stored && stored[WINDOW_MAP_KEY]) || {};
+  } catch (_) {
+    return {};
+  }
+}
+
+async function setWindowMap(map) {
+  try { await chrome.storage.session.set({ [WINDOW_MAP_KEY]: map }); } catch (_) {}
+}
+
+async function findLyricsWindow(tabId) {
+  const map = await getWindowMap();
+  const windowId = map[tabId];
+  if (!Number.isInteger(windowId)) return null;
+  try {
+    return await chrome.windows.get(windowId);
+  } catch (_) {
+    delete map[tabId];
+    await setWindowMap(map);
+    return null;
+  }
+}
+
+/* Second screen = an enabled, non-mirrored display that is not the primary one. */
+async function getExternalDisplays() {
+  try {
+    const displays = await chrome.system.display.getInfo();
+    return displays.filter((d) => !d.isPrimary && d.isEnabled !== false && !d.mirroringSourceId);
+  } catch (_) {
+    return [];
+  }
+}
+
+function displayContains(display, bounds) {
+  if (!display || !bounds) return false;
+  const cx = bounds.left + bounds.width / 2;
+  const cy = bounds.top + bounds.height / 2;
+  const b = display.bounds;
+  return cx >= b.left && cx < b.left + b.width && cy >= b.top && cy < b.top + b.height;
+}
+
+/* Put a window fullscreen on the given display (move first, then fullscreen:
+   Chrome fullscreens a window on the display it currently sits on). */
+async function sendWindowToDisplay(windowId, display) {
+  lastWindowMoveAt = Date.now();
+  const area = display.workArea || display.bounds;
+  try {
+    await chrome.windows.update(windowId, { state: 'normal' });
+    await chrome.windows.update(windowId, {
+      left: area.left + 40,
+      top: area.top + 40,
+      width: Math.min(960, area.width - 80),
+      height: Math.min(540, area.height - 80)
+    });
+    await chrome.windows.update(windowId, { state: 'fullscreen' });
+  } catch (_) {}
+  ensureFullscreenLater(windowId);
+}
+
+/* After the TV comes back, Windows is still settling and Chrome sometimes
+   drops the fullscreen request (seen in a bar log: the window came back
+   944x501, windowed). Check again a few times and fullscreen it. */
+function ensureFullscreenLater(windowId) {
+  [1500, 4000, 8000].forEach((ms) => setTimeout(async () => {
+    try {
+      const win = await chrome.windows.get(windowId);
+      const externals = await getExternalDisplays();
+      if (!externals.length) return;
+      const target = externals.find((d) => displayContains(d, win));
+      if (!target) { await sendWindowToDisplayOnce(windowId, externals[0]); return; }
+      if (win.state !== 'fullscreen') {
+        await chrome.windows.update(windowId, { state: 'fullscreen' });
+        diagToLyricTabs(`window re-fullscreen after ${ms} ms`);
+      }
+    } catch (_) {}
+  }, ms));
+}
+async function sendWindowToDisplayOnce(windowId, display) {
+  const area = display.workArea || display.bounds;
+  try {
+    await chrome.windows.update(windowId, { state: 'normal' });
+    await chrome.windows.update(windowId, { left: area.left + 40, top: area.top + 40, width: Math.min(960, area.width - 80), height: Math.min(540, area.height - 80) });
+    await chrome.windows.update(windowId, { state: 'fullscreen' });
+    diagToLyricTabs('window moved back to the TV');
+  } catch (_) {}
+}
+
+async function openLyricsWindow(tabId) {
+  const existing = await findLyricsWindow(tabId);
+  if (existing) {
+    try {
+      await chrome.windows.update(existing.id, { focused: true, drawAttention: true });
+      return;
+    } catch (_) {}
+  }
+
+  let bounds = null;
+  try {
+    const stored = await chrome.storage.local.get(WINDOW_BOUNDS_KEY);
+    bounds = stored && stored[WINDOW_BOUNDS_KEY];
+  } catch (_) {}
+  const validBounds = bounds && [bounds.left, bounds.top, bounds.width, bounds.height].every(Number.isFinite);
+
+  // With a second screen connected, the lyrics go there, fullscreen, and the
+  // laptop screen stays free for the player. Prefer the screen used last time.
+  const externals = await getExternalDisplays();
+  const target = externals.find((d) => validBounds && displayContains(d, bounds)) || externals[0] || null;
+
+  const options = {
+    url: chrome.runtime.getURL(`${WINDOW_PAGE}?tab=${tabId}`),
+    type: 'popup',
+    width: 960,
+    height: 540,
+    focused: false
+  };
+  if (target) {
+    const area = target.workArea || target.bounds;
+    options.left = area.left + 40;
+    options.top = area.top + 40;
+    options.width = Math.min(960, area.width - 80);
+    options.height = Math.min(540, area.height - 80);
+  } else if (validBounds) {
+    options.left = Math.round(bounds.left);
+    options.top = Math.round(bounds.top);
+    options.width = Math.max(320, Math.round(bounds.width));
+    options.height = Math.max(200, Math.round(bounds.height));
+    options.focused = true;
+  } else {
+    options.focused = true;
+  }
+
+  let created = null;
+  try {
+    created = await chrome.windows.create(options);
+  } catch (_) {
+    // Saved bounds may point to a monitor that is no longer connected.
+    delete options.left;
+    delete options.top;
+    options.width = 960;
+    options.height = 540;
+    try { created = await chrome.windows.create(options); } catch (_) {}
+  }
+  if (created && Number.isInteger(created.id)) {
+    const map = await getWindowMap();
+    map[tabId] = created.id;
+    await setWindowMap(map);
+    if (target) await sendWindowToDisplay(created.id, target);
+  }
+}
+
+/* HDMI plugged in while the lyrics window is open: move it there, fullscreen.
+   Only when a screen is ADDED: Windows also reports a "display change" when
+   the taskbar or a fullscreen window changes the work area, and reacting to
+   those (normal → move → fullscreen again) could make the TV flicker or
+   renegotiate the HDMI signal. Every event is written to the Shift+D log. */
+let lastExternalCount = -1;
+let lastWindowMoveAt = 0;
+async function diagToLyricTabs(text) {
+  const map = await getWindowMap();
+  for (const tabId of Object.keys(map)) {
+    try { await chrome.tabs.sendMessage(Number(tabId), { type: 'LV_DIAG', text }); } catch (_) {}
+  }
+}
+try {
+  getExternalDisplays().then((d) => { lastExternalCount = d.length; }).catch(() => {});
+  chrome.system.display.onDisplayChanged.addListener(async () => {
+    const externals = await getExternalDisplays();
+    const all = await chrome.system.display.getInfo().catch(() => []);
+    const added = lastExternalCount >= 0 && externals.length > lastExternalCount;
+    diagToLyricTabs(`display-changed screens=${all.length} external=${externals.length} (before ${lastExternalCount}) ` +
+      all.map((d) => `${d.isPrimary ? 'P' : 'E'}:${d.bounds.width}x${d.bounds.height}`).join(' '));
+    lastExternalCount = externals.length;
+    if (!added || !externals.length || Date.now() - lastWindowMoveAt < 5000) return;
+    const map = await getWindowMap();
+    for (const windowId of Object.values(map)) {
+      try {
+        const win = await chrome.windows.get(windowId);
+        const onExternal = externals.some((d) => displayContains(d, win));
+        if (!onExternal) { lastWindowMoveAt = Date.now(); await sendWindowToDisplay(windowId, externals[0]); }
+        else ensureFullscreenLater(windowId);
+      } catch (_) {}
+    }
+  });
+} catch (_) {}
+
+async function closeLyricsWindowsFor(tabId) {
+  const win = await findLyricsWindow(tabId);
+  if (win) {
+    try { await chrome.windows.remove(win.id); } catch (_) {}
+    const map = await getWindowMap();
+    delete map[tabId];
+    await setWindowMap(map);
+  }
+}
+
+/* ══════════════════════════════════════
+   PLAYLIST LOOK-AHEAD
+   ══════════════════════════════════════ */
+const prefetchRuns = new Map(); // tabId -> run token (newer queue cancels older run)
+
+async function prefetchUpcoming(tabId, items, host) {
+  const token = {};
+  prefetchRuns.set(tabId, token);
+  const isYouTube = host.includes('youtube.com');
+  const out = items.map((it) => ({
+    title: String(it.track || ''),
+    artist: String(it.artist || ''),
+    level: 'pending',
+    label: 'REVISANDO',
+    reasons: []
+  }));
+  sendToTab(tabId, { type: 'LV_UPCOMING', items: out });
+
+  for (let i = 0; i < items.length; i++) {
+    if (prefetchRuns.get(tabId) !== token) return; // queue changed, newer run active
+    // Don't compete with the song that is starting right now
+    while (detectionLocks.get(tabId)) {
+      await new Promise((r) => setTimeout(r, 500));
+      if (prefetchRuns.get(tabId) !== token) return;
+    }
+    const hints = normalizeHints({ track: items[i].track, artist: items[i].artist, duration: items[i].duration, host });
+    let result = null;
+    try { result = await recognize({ mode: 'metadata', hints }); } catch (_) {}
+
+    let quality;
+    if (result && result.apiError) {
+      quality = { level: 'unknown', label: 'SIN REVISAR', reasons: ['Servidor de letras ocupado: se revisa cuando suene'] };
+    } else if (result && result.ok && hasUsableLyrics(result)) {
+      quality = LyricVibeQuality.assess(result, { isYouTube });
+    } else {
+      quality = { level: 'bad', label: 'SIN LETRA', reasons: [(result && result.message) || 'No se encontró la letra'] };
+    }
+
+    // Respect the operator's manual mark (same key as the content script)
+    const t = (result && result.track) || trackFromHints(hints) || {};
+    const key = LyricVibeQuality.trackKey(t.title, t.artist);
+    if (key) {
+      try {
+        const stored = await chrome.storage.local.get(`lvxQuality:${key}`);
+        const mark = stored[`lvxQuality:${key}`];
+        if (mark === 'ok' || mark === 'bad') quality = LyricVibeQuality.applyMark(quality, mark);
+      } catch (_) {}
+    }
+
+    out[i] = { ...out[i], level: quality.level, label: quality.label, reasons: quality.reasons };
+    if (prefetchRuns.get(tabId) !== token) return;
+    sendToTab(tabId, { type: 'LV_UPCOMING', items: out });
+  }
+}
 
 /* ══════════════════════════════════════
    SESSION MANAGEMENT
@@ -1356,8 +1633,43 @@ async function injectOverlay(tabId) {
     await chrome.scripting.insertCSS({ target: { tabId }, files: ['content.css'] });
   } catch {}
 
+  // YouTube Music: the playing video's id is not always in the address (e.g.
+  // playing from a playlist page). Its own player knows it; a tiny helper in
+  // the page publishes it as an attribute the overlay can read.
   try {
-    await chrome.scripting.executeScript({ target: { tabId }, files: ['content.js'] });
+    await chrome.scripting.executeScript({
+      target: { tabId }, world: 'MAIN',
+      func: () => {
+        if (window.__lvxVidHelper2 || !location.hostname.includes('youtube.com')) return;
+        window.__lvxVidHelper2 = true;
+        const publish = () => {
+          try {
+            const p = document.getElementById('movie_player');
+            const d = p && typeof p.getVideoData === 'function' ? p.getVideoData() : null;
+            const id = d && d.video_id;
+            if (id && document.documentElement.getAttribute('data-lvx-vid') !== id) document.documentElement.setAttribute('data-lvx-vid', id);
+            /* Gapless play: YouTube Music can append the next song to the same
+               stream, so the video element's clock keeps counting from the
+               previous song. The player's own clock restarts at 0. Publish the
+               difference so the overlay can read the song's real time. */
+            const v = p && p.querySelector('video');
+            if (v && typeof p.getCurrentTime === 'function') {
+              const pt = Number(p.getCurrentTime());
+              if (Number.isFinite(pt)) {
+                const off = Math.round((v.currentTime - pt) * 1000);
+                document.documentElement.setAttribute('data-lvx-toff', String(Math.abs(off) > 1500 ? off : 0));
+              }
+            }
+          } catch (_) {}
+        };
+        publish();
+        setInterval(publish, 250);
+      }
+    });
+  } catch {}
+
+  try {
+    await chrome.scripting.executeScript({ target: { tabId }, files: ['quality.js', 'vocal-remover.js', 'fx.js', 'content.js'] });
     return true;
   } catch {
     return false;
