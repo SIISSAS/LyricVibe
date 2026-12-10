@@ -219,6 +219,7 @@
      keeps boosted peaks from clipping. ── */
   const NORM_TARGET_DB = -19;   // weighted RMS, about -16 LUFS
   const NORM_MAX_UP = 12, NORM_MAX_DOWN = -10;
+  const KAR_MAX_EXTRA = 2;      // dB KARAOKE may be raised above MUSIC's gain
   function createMaster(ctx) {
     const input = ctx.createGain();
     const makeup = ctx.createGain();
@@ -257,7 +258,11 @@
       if (m.debug && root.document) root.document.documentElement.setAttribute('data-lvx-level', `${m.inDb.toFixed(1)} ${m.gainDb.toFixed(1)} ${m.outDb.toFixed(1)}`);
       if (!graph.normalize) { if (m.gainDb !== 0) { m.gainDb = 0; makeup.gain.setTargetAtTime(1, ctx.currentTime, 0.3); } return; }
       if (!p) return;
-      m.gainDb = Math.max(NORM_MAX_DOWN, Math.min(NORM_MAX_UP, NORM_TARGET_DB - m.inDb));
+      const clamp = (g) => Math.max(NORM_MAX_DOWN, Math.min(NORM_MAX_UP, g));
+      const gOrig = clamp(NORM_TARGET_DB - 10 * Math.log10(m.pOrig + 1e-12));
+      // KARAOKE: even out the song, but give back at most KAR_MAX_EXTRA dB of
+      // what the voice cut took away; more than that turns the voice back up.
+      m.gainDb = karaoke ? Math.min(clamp(NORM_TARGET_DB - m.inDb), gOrig + KAR_MAX_EXTRA) : gOrig;
       makeup.gain.setTargetAtTime(Math.pow(10, m.gainDb / 20), ctx.currentTime, snap ? 0.03 : 1.2);
     };
     m.setKaraokeDb = (db) => { if (db > 0 && Math.abs(db - m.karDb) > 0.1) { m.karDb = db; shadow.setDb(db); m.pKar = 0; } };

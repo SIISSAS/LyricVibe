@@ -433,6 +433,35 @@ async function sendWindowToDisplay(windowId, display) {
     });
     await chrome.windows.update(windowId, { state: 'fullscreen' });
   } catch (_) {}
+  ensureFullscreenLater(windowId);
+}
+
+/* After the TV comes back, Windows is still settling and Chrome sometimes
+   drops the fullscreen request (seen in a bar log: the window came back
+   944x501, windowed). Check again a few times and fullscreen it. */
+function ensureFullscreenLater(windowId) {
+  [1500, 4000, 8000].forEach((ms) => setTimeout(async () => {
+    try {
+      const win = await chrome.windows.get(windowId);
+      const externals = await getExternalDisplays();
+      if (!externals.length) return;
+      const target = externals.find((d) => displayContains(d, win));
+      if (!target) { await sendWindowToDisplayOnce(windowId, externals[0]); return; }
+      if (win.state !== 'fullscreen') {
+        await chrome.windows.update(windowId, { state: 'fullscreen' });
+        diagToLyricTabs(`window re-fullscreen after ${ms} ms`);
+      }
+    } catch (_) {}
+  }, ms));
+}
+async function sendWindowToDisplayOnce(windowId, display) {
+  const area = display.workArea || display.bounds;
+  try {
+    await chrome.windows.update(windowId, { state: 'normal' });
+    await chrome.windows.update(windowId, { left: area.left + 40, top: area.top + 40, width: Math.min(960, area.width - 80), height: Math.min(540, area.height - 80) });
+    await chrome.windows.update(windowId, { state: 'fullscreen' });
+    diagToLyricTabs('window moved back to the TV');
+  } catch (_) {}
 }
 
 async function openLyricsWindow(tabId) {
@@ -527,6 +556,7 @@ try {
         const win = await chrome.windows.get(windowId);
         const onExternal = externals.some((d) => displayContains(d, win));
         if (!onExternal) { lastWindowMoveAt = Date.now(); await sendWindowToDisplay(windowId, externals[0]); }
+        else ensureFullscreenLater(windowId);
       } catch (_) {}
     }
   });

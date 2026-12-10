@@ -179,7 +179,12 @@ Song changes are checked every second and on page changes, so the new lyrics arr
 ### Exits, gradients and ambience (0.16.12)
 Each line leaves word by word in 3D: zoom, blur and turns on one or two axes, different for every style (neon tube flicker and collapse, fire rising and burning out, falling code for MATRIX, a warp into depth for COSMIC, and so on). Styles have colour gradients in the letters and a light ambience behind them (fx.js): code rain, embers, tube haze, faint stars, gold dust, bokeh, aurora ribbons, retro grid, glass sweep, turning grooves. If the screen drops under about 40 frames per second for 3 seconds, the plugin switches to light effects by itself (no ambience animation, no glow filters; exits stay) and notes it in the Shift+D log.
 
-### 0.16.14
+### 0.16.15
+
+- NIVEL PAREJO: en KARAOKE ya no sube el volumen para compensar toda la voz quitada (eso devolvía la voz). Iguala el volumen entre temas y en KARAOKE agrega como máximo +2 dB sobre MÚSICA.
+- TV: si Windows pierde la pantalla por HDMI y la recupera, la ventana de letra vuelve a pantalla completa en la TV (se revisa a 1,5 s, 4 s y 8 s).
+
+## 0.16.14
 
 - Letras sin tiempos: ya no avanzan solas (se quitó el seguimiento de voz). La letra queda fija en la línea elegida y solo cambia con ▲ LÍNEA / ▼ LÍNEA. El indicador muestra MANUAL; ANTES/DESPUÉS y AUTO no aplican en ese modo.
 
